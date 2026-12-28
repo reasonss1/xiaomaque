@@ -1,3 +1,4 @@
+import { createWriting } from './writing.js'
 const $ = (s) => document.querySelector(s)
 const icon = (id) => `<svg aria-hidden="true"><use href="icons.svg#${id}"></use></svg>`
 const esc = (s) =>
@@ -13,6 +14,7 @@ const date = (v, t = false) =>
         t ? { dateStyle: 'short', timeStyle: 'short' } : { dateStyle: 'short' }
       )
     : ''
+const mobile = () => matchMedia('(max-width:760px)').matches
 const shell = $('#shell'),
   dialog = $('#modal'),
   panel = $('#panel'),
@@ -31,6 +33,27 @@ let overview,
   listVer = 0,
   readVer = 0
 document.querySelectorAll('[data-icon]').forEach((i) => (i.outerHTML = icon(i.dataset.icon)))
+const writing = createWriting({
+  $,
+  reader,
+  api,
+  icon,
+  esc,
+  toast,
+  date,
+  onError,
+  afterSave: async (id) => {
+    clearTimeout(queryTimer)
+    search.value = ''
+    page = 0
+    await refresh()
+    if (!overview) return
+    if (!treeData && filter.book) asList = false
+    await loadList(id)
+    if (selected?.id !== id) await read(id, true)
+    else shell.classList.add('reading')
+  },
+})
 function toast(msg) {
   clearTimeout(noticeTimer)
   $('#toast').textContent = msg
@@ -38,6 +61,7 @@ function toast(msg) {
   noticeTimer = setTimeout(() => ($('#toast').hidden = true), 3800)
 }
 function lock() {
+  writing.lock()
   resetTree()
   clearQueue()
   clearTimeout(timer)
@@ -124,7 +148,12 @@ $('#logout').onclick = async () => {
 $('#menu').onclick = () => shell.classList.add('menu')
 $('#shade').onclick = () => shell.classList.remove('menu')
 addEventListener('keydown', (e) => {
-  if (dialog.open || shell.hidden) return
+  if (document.querySelector('dialog[open]') || shell.hidden) return
+  if (e.key === 'Escape' && $('#levelMenu:not([hidden])')) {
+    toggleLevels(false)
+    $('#levels').focus({ preventScroll: true })
+    return
+  }
   if (e.key === 'Escape') shell.classList.remove('menu', 'reading')
   if (e.key === '/' && e.target !== search) {
     e.preventDefault()
@@ -154,6 +183,7 @@ const projectName = (id) =>
   id ||
   ''
 function showFilter(f, label) {
+  saveView()
   clearTimeout(queryTimer)
   asList = false
   shell.classList.remove('menu', 'reading')
@@ -162,6 +192,7 @@ function showFilter(f, label) {
   page = 0
   search.value = ''
   $('#crumb').textContent = title
+  rememberBook()
   nav()
   loadList().catch(onError)
 }
@@ -169,9 +200,10 @@ const projectGuide = '打开一篇笔记，点击「整理」，在「关联项�
 function nav() {
   const o = overview,
     items = []
+  const lastScroll = $('#nav').scrollTop
   const row = (i, label, n, f = {}) => {
     const index = items.push({ label, f }) - 1
-    return `<button class="${JSON.stringify(f) === JSON.stringify(filter) ? 'active' : ''}" data-idx="${index}" title="${esc(label)}">${icon(i)}<span>${esc(label)}</span><small>${n}</small></button>`
+    return `<button class="${f.book ? 'book-row ' : ''}${JSON.stringify(f) === JSON.stringify(filter) ? 'active' : ''}" data-idx="${index}" title="${esc(label)}">${icon(i)}<span>${esc(label)}</span><small>${n}</small></button>`
   }
   $('#nav').innerHTML =
     row('notebook-text', '全部笔记', o.total) +
@@ -187,6 +219,7 @@ function nav() {
       ? '<h4>已关联项目</h4>' +
         o.linked.map(({ project, n }) => row('link-2', projectName(project), n, { project })).join('')
       : '')
+  $('#nav').scrollTop = lastScroll
   $('#nav').onclick = (e) => {
     const i = e.target.closest('[data-idx]')?.dataset.idx
     if (i === undefined) return
@@ -195,9 +228,14 @@ function nav() {
 }
 async function refresh(reload = false) {
   clearTimeout(timer)
+  if (writing.busy()) {
+    timer = setTimeout(() => refresh().catch(onError), 30000)
+    return
+  }
   const prior = overview
   try {
     overview = await api('overview')
+    if (!prior) restoreBook()
     $('#login').hidden = true
     shell.hidden = false
     nav()
@@ -224,12 +262,14 @@ async function refresh(reload = false) {
   }
 }
 async function loadList(wanted, depth) {
+  saveView()
   const current = ++listVer
   readVer++
   const none = !overview.total && !Object.keys(filter).length && !search.value
   $('#welcome').hidden = !none
   list.hidden = reader.hidden = none
   if (none) {
+    writing.clear()
     selected = null
     return
   }
@@ -243,6 +283,7 @@ async function loadList(wanted, depth) {
     return loadList()
   }
   if (!total && filter.project && !search.value.trim()) {
+    writing.clear()
     selected = null
     shell.classList.remove('reading')
     list.innerHTML = `<div class="cards"><div class="empty project-empty"><b>${esc(title)}</b>
@@ -252,7 +293,7 @@ async function loadList(wanted, depth) {
     return
   }
   const priorScroll = list.querySelector('.cards')?.scrollTop || 0
-  list.innerHTML = `<div class="count"><b>${search.value ? '搜索结果' : '笔记列表'} · ${total}</b>${filter.book ? '<button data-mode="tree">' + icon('folder') + ' 目录</button>' : '<small>最近更新</small>'}</div>
+  list.innerHTML = `<div class="count"><b>${search.value ? '搜索结果' : '笔记列表'} · ${total}</b><div class="list-actions">${filter.book ? '<button data-mode="tree">' + icon('folder') + ' 目录</button>' : ''}${locator()}</div></div>
  <div class="cards">${
    rows
      .map(
@@ -267,6 +308,8 @@ async function loadList(wanted, depth) {
   if (keep) list.querySelector('.cards').scrollTop = priorScroll
   if (rows.length) await read(keep ? wanted : rows[0].id, false, keep)
   else {
+    if (search.value.trim() && selected) return
+    writing.clear()
     selected = null
     shell.classList.remove('reading')
     reader.innerHTML = `<div class="empty">${icon('book-open')}<p>${overview.total ? '切换到其他知识库，或换个词搜索。' : '导入笔记后，在这里阅读和整理。'}</p></div>`
@@ -275,6 +318,16 @@ async function loadList(wanted, depth) {
 list.onclick = (e) => {
   const b = e.target.closest('button')
   if (!b) return
+  if (b.dataset.exportId) return writing.exportNote(+b.dataset.exportId)
+  if (b.hasAttribute('data-locate')) return selected && locate(selected)
+  if (b.id === 'levels') return toggleLevels($('#levelMenu').hidden)
+  if (b.dataset.fold && treeData) {
+    toggleLevels(false)
+    const level = Number(b.dataset.fold)
+    treeData.folders.forEach((_, i) => unfold(i, b.dataset.fold === 'open' || treeData.depths[i] < level))
+    saveView()
+    return
+  }
   if (b.dataset.mode) {
     clearTimeout(queryTimer)
     search.value = ''
@@ -282,8 +335,6 @@ list.onclick = (e) => {
     asList = b.dataset.mode === 'list'
     return loadList(selected?.id).catch(onError)
   }
-  if (b.dataset.fold && treeData)
-    return treeData.folders.forEach((_, i) => unfold(i, b.dataset.fold === 'open'))
   if (b.hasAttribute('data-branch'))
     return unfold(+b.dataset.branch, b.getAttribute('aria-expanded') !== 'true')
   if (b.hasAttribute('data-all-notes')) return showFilter({}, '全部笔记')
@@ -293,26 +344,36 @@ list.onclick = (e) => {
     loadList().catch(onError)
   }
 }
-async function read(id, open = true, keep = false) {
-  const v = ++readVer
-  const d = await api('notes/' + encodeURIComponent(id))
-  if (v !== readVer || !overview) return
-  selected = d
+function markSelection(id) {
   for (const card of list.querySelectorAll('[data-id]')) {
-    const isCurrent = +card.dataset.id === d.id
+    const isCurrent = +card.dataset.id === id
     card.classList.toggle('chosen', isCurrent)
     if (isCurrent) card.setAttribute('aria-current', 'true')
     else card.removeAttribute('aria-current')
   }
+}
+async function read(id, open = true, keep = false) {
+  if (selected?.id === Number(id) && open && reader.querySelector('article')) {
+    readVer++
+    markSelection(selected.id)
+    shell.classList.add('reading')
+    return
+  }
+  const v = ++readVer
+  const d = await api('notes/' + encodeURIComponent(id))
+  if (v !== readVer || !overview) return
+  selected = d
+  markSelection(d.id)
   if (open) shell.classList.add('reading')
   const scroll = keep ? reader.scrollTop : 0
-  reader.innerHTML = `<div class="tools"><button class="back" title="返回列表" id="back">${icon('arrow-left')} 列表</button>
- <button id="flag" class="${d.flag ? 'marked' : ''}">${icon('bookmark')}${d.flag ? '已选入待整理' : '待整理'}</button>
- <button data-open="edit">${icon('pencil-line')} 整理</button>
- ${d.source ? '<button id="source">' + icon('file-text') + ' 原文</button>' : ''}</div>
+  reader.innerHTML = `<div class="tools"><button class="back" title="返回列表" id="back">${icon('arrow-left')} 列表</button><span class="mobile-locate">${locator()}</span>
+ <button title="${d.flag ? '移出待整理' : '加入待整理'}" aria-label="${d.flag ? '移出待整理' : '加入待整理'}" id="flag" class="${d.flag ? 'marked' : ''}">${icon('bookmark')}</button>
+ <button data-open="edit" title="整理笔记">${icon('tags')}<span>整理</span></button>
+ ${d.source ? '<button id="source" title="查看 Markdown 源码" aria-label="查看源码">' + icon('file-text') + '</button>' : ''}
+ ${writing.controls(d)}</div>
  <article><nav class="folder crumbs" aria-label="所在目录">${icon('folder')}${breadcrumb(d)}</nav>
  <h1>${esc(d.title)}</h1>
- <div class="meta">${esc(d.origin)} · ${esc(d.kind)} · ${date(d.modified, true)}
+ <div class="meta">${d.edition ? '手动版本 · ' : ''}${esc(d.origin)} · ${esc(d.kind)} · ${date(d.modified, true)}
  ${/^https:\/\/www\.yuque\.com\//.test(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noreferrer noopener">语雀打开 ${icon('arrow-up-right')}</a>` : ''}</div>
  ${d.tags ? '<p class="tags">' + icon('tags') + esc(d.tags) + '</p>' : ''}
  ${d.attention ? '<div class="warn">' + icon('circle-alert') + esc(d.attention) + '</div>' : ''}
@@ -320,13 +381,14 @@ async function read(id, open = true, keep = false) {
  <div class="prose"></div><pre class="raw" hidden></pre></article>`
   reader.querySelector('.prose').innerHTML = d.body
   const first = reader.querySelector('.prose > h1:first-child')
-  if (first?.textContent.trim() === d.title) first.remove()
+  if (first?.textContent.trim() === d.title) first.hidden = true
   reader.querySelector('.crumbs').onclick = (e) => {
     const b = e.target.closest('[data-depth]')
     if (b) locate(d, +b.dataset.depth)
   }
   if (treeData) $('#back').innerHTML = icon('arrow-left') + ' 目录'
   $('#back').onclick = () => shell.classList.remove('reading')
+  reader.querySelector('[data-locate]').onclick = () => locate(d)
   $('#flag').onclick = (e) => {
     e.currentTarget.disabled = true
     update(d, !d.flag, d.project, d.memo)
@@ -341,9 +403,14 @@ async function read(id, open = true, keep = false) {
       raw.hidden = !raw.hidden
       raw.textContent = raw.hidden ? '' : d.source
       reader.querySelector('.prose').hidden = !raw.hidden
-      $('#source').innerHTML = raw.hidden ? icon('file-text') + ' 原文' : icon('book-open') + ' 阅读'
+      $('#source').innerHTML = icon(raw.hidden ? 'file-text' : 'book-open')
+      $('#source').title = raw.hidden ? '查看 Markdown 源码' : '返回阅读'
+      $('#source').setAttribute('aria-label', $('#source').title)
+      $('#source').classList.toggle('marked', !raw.hidden)
     }
+  writing.attach(d)
   reader.scrollTop = scroll
+  saveView()
 }
 async function update(d, flag, project, memo) {
   await api('notes/' + d.id, { flag, project, memo })
@@ -416,21 +483,32 @@ function openModal(name) {
   <label id="drop">${icon('folder-up')}<b id="picked">点击选择文件，或拖到这里</b>
   <small>语雀 .lakebook、ZIP、Markdown、HTML、TXT、DOCX、PDF</small>
   <input type="file" name="files" id="files" multiple required></label>
-  <small>每批最多 100 个文件，共计 1 GB 以内，单个不超过 512 MB。PDF 保留为下载附件。</small>
+  <small>每批最多 100 个文件，共计 1 GB 以内，单个不超过 512 MB。多选 ZIP 自动按编号逐包导入。</small>
+  <p id="indexHint" class="hint">已有笔记只需单独选择 Yuque-Tree.json 更新目录。不会更改正文和整理信息。</p>
+  <div id="docOptions">
   <label>归入知识库（可选）<input id="book" maxlength="120" placeholder="留空使用知识库名或压缩包名"></label>
   <p class="hint">使用 Yuque Exporter 时，压缩整个 yuque_export 文件夹，保留 .assets 并留空上方名称。按文档 ID 更新，缺少 ID 时请保持知识库名和文件路径不变。</p>
-  ${fetchOption(false)}${primary('开始导入')}</form>
+  ${fetchOption(false)}</div>${primary('开始导入')}</form>
   <button class="link" data-open="sync">已有语雀 Token？连接语雀 ${icon('chevron-right')}</button>`
     const files = $('#files')
     files.onchange = () => {
       const entries = [...files.files],
         separate = multipleZips(entries)
+      const index = entries.length === 1 && /\.json$/i.test(entries[0].name)
+      $('#docOptions').hidden = index
+      $('#indexHint').textContent = index
+        ? '将使用这份完整快照替换私库的目录索引。只匹配已有文档 ID，不修改笔记、正文或整理信息。'
+        : '已有笔记只需单独选择 Yuque-Tree.json 更新目录。不会更改正文和整理信息。'
       $('#picked').textContent = separate
         ? `已选 ${entries.length} 个 ZIP，将按文件名依次上传`
         : entries.length === 1
           ? entries[0].name
           : '已选 ' + entries.length + ' 个文件'
-      panel.querySelector('button[type="submit"]').textContent = separate ? '开始逐包导入' : '开始导入'
+      panel.querySelector('button[type="submit"]').textContent = index
+        ? '更新目录索引'
+        : separate
+          ? '开始逐包导入'
+          : '开始导入'
     }
     $('#drop').ondragover = (e) => e.preventDefault()
     $('#drop').ondrop = (e) => {
@@ -493,6 +571,21 @@ function openModal(name) {
         }
         if (name === 'import') {
           const entries = [...$('#files').files]
+          if (entries.some((f) => /\.json$/i.test(f.name))) {
+            if (entries.length !== 1 || entries[0].size > 2097152)
+              throw new Error('请单独选择一份不超过 2 MiB 的目录索引。')
+            const file = new FormData()
+            file.append('index', entries[0])
+            const result = await api('tree', file)
+            resetTree()
+            await refresh(true)
+            if (dialog.open && active === 'import') {
+              $('#modalTitle').textContent = '目录已更新'
+              panel.innerHTML = `<div class="memo">匹配 ${result.books} 个知识库、${result.matched} 篇笔记。</div>
+      <p>目录共 ${result.nodes} 个节点。${result.unmatched} 篇尚未匹配，后续导入后会按 ID 自动匹配。</p><small>从侧栏打开知识库查看目录。</small>`
+            }
+            return
+          }
           if (
             entries.length > 100 ||
             entries.reduce((n, f) => n + f.size, 0) > 999000000 ||
@@ -566,12 +659,84 @@ let treeBook = '',
   treeOpen = new Set(),
   treeData = null,
   asList = false
+// Per-tab state contains only opaque book keys, numeric positions and IDs.
+// Names, paths, queries and content stay out of browser storage.
+const viewKey = 'xiaomaque-tree-view-v1'
+const bookScope = (book) => overview?.books.find((b) => b.book === book)?.scope
+function storedView() {
+  try {
+    return JSON.parse(sessionStorage.getItem(viewKey)) || {}
+  } catch {
+    return {}
+  }
+}
+function writeView(state) {
+  try {
+    sessionStorage.setItem(viewKey, JSON.stringify(state))
+  } catch {}
+}
+const openByBook = new Map()
+let saveDelay
 function resetTree() {
+  clearTimeout(saveDelay)
   treeBook = ''
-  treeOpen.clear()
+  treeOpen = new Set()
   treeData = null
   asList = false
+  openByBook.clear()
+  try {
+    sessionStorage.removeItem(viewKey)
+  } catch {}
 }
+function rememberBook() {
+  const state = storedView()
+  state.current = bookScope(filter.book) || null
+  writeView(state)
+}
+function restoreBook() {
+  const last = storedView()
+  const item = overview.books.find((b) => b.scope && b.scope === last.current)
+  if (!item) return
+  filter = { book: item.book }
+  title = item.book
+  $('#crumb').textContent = title
+}
+function saveView() {
+  if (!treeData || !treeBook || !overview || !list.querySelector('.tree-body')) return
+  const scope = bookScope(treeBook)
+  if (!scope) return
+  const state = storedView()
+  const last = state[scope]
+  const same = selected?.book === treeBook
+  state[scope] = {
+    id: same ? selected.id : last?.id,
+    top: list.querySelector('.tree-body').scrollTop,
+    y: same ? reader.scrollTop : last?.y,
+    rows: treeData.locations.size,
+    indexed: treeData.indexed,
+    opened: treeData.folders.flatMap((v, i) => (treeOpen.has(v) ? [i] : [])),
+  }
+  writeView(state)
+}
+function scheduleSave() {
+  clearTimeout(saveDelay)
+  saveDelay = setTimeout(saveView, 160)
+}
+reader.addEventListener('scroll', scheduleSave, { passive: true })
+addEventListener('pagehide', saveView)
+const locator =
+  () => `<button data-locate title="定位当前文档在目录的位置" aria-label="定位当前文档在目录的位置">
+ <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M2 12h4m12 0h4M12 2v4m0 12v4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>`
+function toggleLevels(show) {
+  const menu = $('#levelMenu')
+  if (!menu) return
+  menu.hidden = !show
+  $('#levels').setAttribute('aria-expanded', String(show))
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.tree-actions')) toggleLevels(false)
+})
+
 function pathTree(rows) {
   const branch = (name, path) => ({ name, key: treeKey(path), children: new Map(), docs: [], n: 0 })
   const root = branch('', [])
@@ -613,105 +778,187 @@ function pathTree(rows) {
   }
   return collect(root)
 }
-function treeHeader(n) {
-  return `<div class="count tree-head"><b>目录 · ${n}</b><div><button data-fold="open">展开</button><button data-fold="close">收起</button><button data-mode="list">列表</button></div></div>`
+function indexedTree(rows, nodes) {
+  const remaining = new Map(rows.map((d) => [d.id, d]))
+  const byKey = new Map(),
+    roots = []
+  for (const { key, id, name } of nodes) {
+    const doc = remaining.get(id)
+    if (id && !doc) continue
+    remaining.delete(id)
+    byKey.set(key, { key: 'idx:' + key, name, doc, children: [] })
+  }
+  for (const { key, parent } of nodes) {
+    const node = byKey.get(key)
+    if (node) (byKey.get(parent)?.children || roots).push(node)
+  }
+  function count(entries) {
+    const seen = new Map()
+    for (const node of entries) seen.set(node.name, (seen.get(node.name) || 0) + 1)
+    let n = 0
+    for (const node of entries) {
+      node.duplicate = seen.get(node.name) > 1
+      node.n = count(node.children)
+      if (node.doc && !node.children.length) delete node.children
+      n += node.n + Number(!!node.doc)
+    }
+    return n
+  }
+  count(roots)
+  return roots.concat(pathTree([...remaining.values()]))
+}
+function treeHeader(book, indexed) {
+  return `<div class="tree-title" title="${esc(book)}">${esc(book)}</div>
+ <div class="tree-head">
+ <b title="${indexed ? '按语雀目录索引排序' : '按导出路径显示'}">目录</b>
+ <div class="tree-actions">${locator()}
+ <button id="levels" title="目录层级" aria-label="目录层级" aria-controls="levelMenu" aria-expanded="false">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h12M3 19h8"/><path d="M16 16h6l-3 4z" stroke-width="1" fill="currentColor"/></svg>
+ </button>
+ <div id="levelMenu" hidden>
+ <button data-fold="open">展开全部</button><button data-fold="close">收起全部</button>
+ <button data-fold="2">展开到第 2 级</button><button data-fold="3">展开到第 3 级</button>
+ <button data-mode="list">切换到笔记列表</button></div></div></div>`
 }
 function treeMarkup(nodes) {
   const folders = [],
-    locations = new Map()
+    locations = new Map(),
+    depths = []
   function draw(nodes, parents) {
     return nodes
-      .map(({ name, doc, n, key, duplicate, children }) => {
-        const branch = !!children,
+      .map(({ name, doc, key, duplicate, children }) => {
+        const branch = !!children?.length,
           idx = branch ? folders.push(key) - 1 : -1
+        if (branch) depths.push(parents.length + 1)
         if (doc) locations.set(doc.id, parents)
         const open = treeOpen.has(key)
-        const glyph = branch
-          ? `<button class="twist" data-branch="${idx}" aria-expanded="${open}" aria-label="${esc(name)} 的子目录">${icon('chevron-right')}</button>`
+        const arrow = branch ? icon('chevron-right') : ''
+        const label = esc(name) + (duplicate && doc ? ' · #' + doc.id : '')
+        const toggle = `data-branch="${idx}" aria-expanded="${open}"`
+        const contents = doc
+          ? (branch
+              ? `<button class="twist" ${toggle} aria-label="${esc(name)} 的子目录">${arrow}</button>`
+              : '') +
+            `<button class="node-label" data-id="${doc.id}" title="${label}"><span>${label}</span></button>`
+          : `<button class="node-label directory" ${branch ? toggle : 'disabled'} title="${label}">${arrow}<span>${label}</span></button>`
+        const more = doc
+          ? `<button class="tree-more" data-export-id="${doc.id}" aria-label="导出此文档" title="导出此文档">${icon('ellipsis')}</button>`
           : ''
-        const text = `<span>${esc(name)}${duplicate ? ' · #' + doc.id : ''}</span>`
-        const count = branch ? `<small>${n}</small>` : ''
-        const label = doc
-          ? `<button class="node-label" data-id="${doc.id}" title="${esc(name)}">${icon(doc.attention ? 'circle-alert' : doc.flag ? 'bookmark' : 'file-text')}${text}${count}</button>`
-          : `<button class="node-label directory" data-branch="${idx}" aria-expanded="${open}" title="${esc(name)}">${icon('folder')}${text}${count}</button>`
-        return `<li><div class="node-row${branch ? '' : ' leaf'}">${glyph}${label}</div>${branch ? `<ul data-group="${idx}" ${open ? '' : 'hidden'}>${draw(children, [...parents, idx])}</ul>` : ''}</li>`
+        return `<li><div class="node-row${branch ? '' : ' leaf'}">${contents}${more}</div>${branch ? `<ul data-group="${idx}" ${open ? '' : 'hidden'}>${draw(children, [...parents, idx])}</ul>` : ''}</li>`
       })
       .join('')
   }
   const html = draw(nodes, [])
-  return { folders, locations, html }
+  return { folders, locations, html, depths }
 }
 function unfold(i, open) {
   if (!treeData || !treeData.folders[i]) return
   const k = treeData.folders[i]
   if (open) treeOpen.add(k)
   else treeOpen.delete(k)
-  list.querySelector(`[data-group="${i}"]`).hidden = !open
-  for (const btn of list.querySelectorAll(`[data-branch="${i}"]`))
-    btn.setAttribute('aria-expanded', String(open))
+  treeData.groups[i].hidden = !open
+  treeData.toggles[i].setAttribute('aria-expanded', String(open))
+  scheduleSave()
 }
-function reveal(id, focusDepth) {
+function reveal(id, focusDepth, center = false) {
   if (!treeData || !treeData.locations.has(id)) return
   const parents = treeData.locations.get(id)
   for (const i of parents) unfold(i, true)
   const target =
     focusDepth > 0 && parents[focusDepth - 1] !== undefined
-      ? list
-          .querySelector(`[data-branch="${parents[focusDepth - 1]}"]`)
-          .closest('.node-row')
-          .querySelector('.node-label')
+      ? treeData.toggles[parents[focusDepth - 1]].closest('.node-row').querySelector('.node-label')
       : list.querySelector(`[data-id="${id}"]`)
   if (!target) return
+  const box = list.querySelector('.tree-body'),
+    zone = box.getBoundingClientRect(),
+    rect = target.getBoundingClientRect()
   if (focusDepth !== undefined) target.focus({ preventScroll: true })
-  target.scrollIntoView({ block: 'nearest' })
+  if (center || rect.top < zone.top || rect.bottom > zone.bottom)
+    box.scrollTop += rect.top - zone.top - (zone.height - rect.height) / 2
+  if (center) {
+    const row = target.closest('.node-row')
+    row.classList.remove('found')
+    void row.offsetWidth
+    row.classList.add('found')
+  }
 }
 async function bookTree(version, wanted, depth) {
   const book = filter.book
-  if (treeBook !== book) {
-    treeBook = book
-    treeOpen.clear()
-  }
-  const scroll = treeData ? list.querySelector('.tree-body')?.scrollTop || 0 : 0
-  const notes = new Map()
-  for (let p = 0; ; p++) {
-    const { rows, total } = await api('notes?' + new URLSearchParams({ book, page: p }))
-    if (version !== listVer) return
-    const before = notes.size
-    for (const d of rows) if (d.book === book) notes.set(d.id, d)
-    if (notes.size >= total || !rows.length || notes.size === before) break
-  }
-  const entries = pathTree([...notes.values()])
+  const { rows, nodes } = await api('tree?' + new URLSearchParams({ book }))
+  if (version !== listVer) return
+  const indexed = nodes.length > 0,
+    scope = bookScope(book),
+    memory = scope && storedView()[scope]
+  const cached = openByBook.get(book)
+  treeBook = book
+  treeOpen = cached?.indexed === indexed ? cached.opened : new Set()
+  openByBook.set(book, { indexed, opened: treeOpen })
+  const notes = new Map(rows.map((d) => [d.id, d]))
+  const entries = indexed ? indexedTree(rows, nodes) : pathTree(rows)
   treeData = treeMarkup(entries)
-  list.innerHTML = treeHeader(notes.size) + `<div class="tree-body"><ul>${treeData.html}</ul></div>`
+  treeData.indexed = indexed
+  list.innerHTML = treeHeader(book, indexed) + `<div class="tree-body"><ul>${treeData.html}</ul></div>`
+  const box = list.querySelector('.tree-body')
+  treeData.groups = [...box.querySelectorAll('[data-group]')]
+  treeData.toggles = [...box.querySelectorAll('[data-branch]')]
+  if (!cached && memory?.indexed === indexed && memory.rows === notes.size && Array.isArray(memory.opened)) {
+    for (const i of memory.opened) if (Number.isInteger(i) && i >= 0) unfold(i, true)
+  }
+  box.addEventListener('scroll', scheduleSave, { passive: true })
   if (!notes.size) {
+    writing.clear()
     selected = null
     reader.replaceChildren()
     shell.classList.remove('reading')
-    list.querySelector('.tree-body').textContent = '这个知识库还没有笔记。'
+    box.textContent = '这个知识库还没有笔记。'
     return
   }
   const keep = notes.has(wanted)
-  const id = keep ? wanted : entries.find((e) => e.doc)?.doc.id || notes.keys().next().value
-  if (keep) list.querySelector('.tree-body').scrollTop = scroll
-  await read(id, false, keep && selected?.id === id)
-  if (version === listVer && selected?.id === id) reveal(id, depth)
+  const prior = notes.has(memory?.id)
+  const id = keep
+    ? wanted
+    : prior
+      ? memory.id
+      : entries.find((e) => e.doc)?.doc.id || notes.keys().next().value
+  if (prior) box.scrollTop = memory.top || 0
+  if (depth !== undefined && selected?.id === id) {
+    markSelection(id)
+    if ($('#back')) $('#back').innerHTML = icon('arrow-left') + ' 目录'
+  } else {
+    await read(id, false, keep && selected?.id === id)
+    if (version !== listVer || selected?.id !== id) return
+    if (!keep && prior && memory.y) reader.scrollTop = memory.y
+  }
+  if (depth !== undefined || !prior || (keep && id !== memory.id)) reveal(id, depth, depth !== undefined)
+  saveView()
 }
 function breadcrumb(d) {
-  return [d.book, ...pathParts(d.folder)]
+  return [d.book, ...(d.trail || pathParts(d.folder))]
     .map((s, i) => `<button data-depth="${i}" title="在目录中定位">${esc(s)}</button>`)
     .join(icon('chevron-right'))
 }
-function locate(d, depth) {
+function locate(d, depth = 0) {
   clearTimeout(queryTimer)
+  toggleLevels(false)
   shell.classList.remove('reading', 'menu')
+  const local = treeData && treeBook === d.book && filter.book === d.book && treeData.locations.has(d.id)
   filter = { book: d.book }
   title = d.book
   page = 0
   asList = false
   search.value = ''
   $('#crumb').textContent = title
-  nav()
-  loadList(d.id, depth).catch(onError)
+  rememberBook()
+  if (local) {
+    listVer++
+    readVer++
+    markSelection(d.id)
+    reveal(d.id, depth, true)
+    saveView()
+  } else {
+    nav()
+    loadList(d.id, depth).catch(onError)
+  }
 }
 
 // A queue only exists for the lifetime of this authenticated page. Keep its

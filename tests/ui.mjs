@@ -97,6 +97,7 @@ async function main() {
   await click('#menu')
   await click('#nav button:has-text("自然手记")')
   await wait('.tree-body')
+  await click('#levels')
   await click('[data-fold="open"]')
   await click('.node-label:has-text("观鸟记录")')
   await wait('.reading .crumbs')

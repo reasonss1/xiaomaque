@@ -27,6 +27,25 @@ export function store(dir, key) {
   CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, filename TEXT, mime TEXT);
   CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, state TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS requests(address TEXT PRIMARY KEY, id TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS writing_history(
+    version INTEGER PRIMARY KEY, doc INTEGER NOT NULL REFERENCES docs(id),
+    kind TEXT NOT NULL CHECK(kind IN ('manual','source','restore')), saved TEXT NOT NULL,
+    source TEXT NOT NULL, body TEXT NOT NULL, plain TEXT NOT NULL, attention TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS history_doc ON writing_history(doc,version DESC);
+  CREATE VIEW IF NOT EXISTS reading_docs AS
+   SELECT d.id,d.external,d.origin,d.book,d.folder,d.title,d.tags,d.kind,d.url,d.revision,d.imported,d.flag,d.project,d.memo,
+    coalesce(w.source,d.source) AS source,coalesce(w.body,d.body) AS body,coalesce(w.plain,d.plain) AS plain,
+    coalesce(w.attention,d.attention) AS attention,coalesce(w.saved,d.modified) AS modified,
+    coalesce(w.version,0) AS edition
+   FROM docs d LEFT JOIN writing_history w ON w.version=(
+    SELECT v.version FROM writing_history v WHERE v.doc=d.id AND v.kind<>'source' ORDER BY v.version DESC LIMIT 1);
+  CREATE TRIGGER IF NOT EXISTS archive_prior_import BEFORE UPDATE OF source,body ON docs
+   WHEN (OLD.source<>NEW.source OR OLD.body<>NEW.body)
+   BEGIN
+    INSERT INTO writing_history(doc,kind,saved,source,body,plain,attention)
+     VALUES(OLD.id,'source',OLD.imported,OLD.source,OLD.body,OLD.plain,OLD.attention);
+   END;
   `)
   const get = (k) => db.prepare('SELECT v FROM settings WHERE k=?').get(k)?.v
   const put = (k, v) => db.prepare('INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)').run(k, v)
@@ -107,10 +126,10 @@ export function store(dir, key) {
       args.push(term)
     }
     const where = parts.length ? ' WHERE ' + parts.join(' AND ') : ''
-    const total = db.prepare('SELECT count(*) n FROM docs' + where).get(...args).n
+    const total = db.prepare('SELECT count(*) n FROM reading_docs' + where).get(...args).n
     const rows = db
       .prepare(
-        'SELECT id,book,folder,title,modified,flag,project,kind,attention,substr(plain,1,140) summary FROM docs' +
+        'SELECT id,book,folder,title,modified,flag,project,kind,attention,substr(plain,1,140) summary FROM reading_docs' +
           where +
           ' ORDER BY modified DESC,id DESC LIMIT 60 OFFSET ?'
       )
@@ -120,7 +139,7 @@ export function store(dir, key) {
   function stats() {
     const counts = db
       .prepare(
-        "SELECT count(*) total, count(*) FILTER(WHERE flag=1) flagged, count(*) FILTER(WHERE attention<>'') attention, count(*) FILTER(WHERE kind='小记') short FROM docs"
+        "SELECT count(*) total, count(*) FILTER(WHERE flag=1) flagged, count(*) FILTER(WHERE attention<>'') attention, count(*) FILTER(WHERE kind='小记') short FROM reading_docs"
       )
       .get()
     counts.books = db.prepare('SELECT book, count(*) n FROM docs GROUP BY book ORDER BY book').all()

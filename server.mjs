@@ -6,12 +6,15 @@ import bcrypt from 'bcryptjs'
 import multer from 'multer'
 import { rmSync, existsSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
 import { root, dataDir, authPath, loadConfig } from './config.mjs'
-import { store, InputError, checkSpace } from './store.mjs'
+import { store, InputError, checkSpace, hash } from './store.mjs'
 import { jobs, problem, synchronize, verify } from './sync.mjs'
 import { uploadFiles } from './import-files.mjs'
 import { isImage } from './content.mjs'
+import { installOutline, snapshot, treeForBook } from './outline.mjs'
+import { installWriting, visibleNote } from './writing.mjs'
 if (!existsSync(authPath)) {
   console.error('小麻雀尚未初始化。请先运行 npm run setup，或检查 XMQ_HOME。')
   process.exit(1)
@@ -50,6 +53,21 @@ app.use(
   '/library',
   express.static(path.join(root, 'static'), { etag: false, index: 'index.html', redirect: false })
 )
+// Serve the pinned browser assets locally without exposing the full dependency tree.
+const editorBase = new URL('../', import.meta.resolve('codemirror'))
+const diffBase = new URL('../', import.meta.resolve('diff'))
+const assets = {
+  'codemirror.js': new URL('lib/codemirror.js', editorBase),
+  'codemirror.css': new URL('lib/codemirror.css', editorBase),
+  'markdown.js': new URL('mode/markdown/markdown.js', editorBase),
+  'xml.js': new URL('mode/xml/xml.js', editorBase),
+  'diff.min.js': new URL('dist/diff.min.js', diffBase),
+  'codemirror.LICENSE.txt': new URL('LICENSE', editorBase),
+  'diff.LICENSE.txt': new URL('LICENSE', diffBase),
+}
+for (const [name, url] of Object.entries(assets)) {
+  app.get('/library/vendor/' + name, (req, res) => res.sendFile(fileURLToPath(url)))
+}
 const cookieName = 'xiaomaque_' + port
 app.use(
   session({
@@ -62,7 +80,12 @@ app.use(
     cookie: { path: '/library/', maxAge: 43200000, httpOnly: true, sameSite: 'strict', secure },
   })
 )
-app.use(express.json({ limit: '128kb' }))
+const smallJSON = express.json({ limit: '128kb' })
+app.use((req, res, next) =>
+  /^\/library\/api\/notes\/\d+\/(?:write|preview|restore)$/.test(req.path)
+    ? next()
+    : smallJSON(req, res, next)
+)
 const api = express.Router()
 app.use('/library/api', api)
 const loginLimit = rateLimit({
@@ -84,6 +107,7 @@ api.use((req, res, next) => {
   if (req.session.owner !== (s.get('passrev') || 'first')) return res.status(401).json({ error: '请登录。' })
   next()
 })
+installWriting(api, s)
 api.post('/logout', (req, res) =>
   req.session.destroy(() => res.clearCookie(cookieName, { path: '/library/' }).json({ ok: true }))
 )
@@ -101,18 +125,38 @@ api.get('/overview', async (req, res) => {
   const c = await s.credentials()
   const connection = c ? { login: c.login, notes: c.notes, auto: c.auto, fetchFiles: c.fetchFiles } : null
   const { projects: linked, ...stats } = s.stats()
+  const bookOrder = snapshot(s)?.bookOrder
+  if (bookOrder)
+    stats.books.sort((a, b) => (bookOrder.get(a.book) ?? Infinity) - (bookOrder.get(b.book) ?? Infinity))
+  for (const item of stats.books) item.scope = hash('book\0' + item.book)
   res.json({ ...stats, linked, connection, projects, history: s.history(), running: work.busy() })
 })
 api.get('/notes', (req, res) => res.json(s.list(req.query)))
+api.get('/tree', (req, res) => res.json(treeForBook(s, req.query.book)))
+const outlineUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 1, fileSize: 2097152, fields: 0 },
+}).single('index')
+api.post('/tree', (req, res, next) => {
+  idle()
+  outlineUpload(req, res, (e) => {
+    if (e) return next(new InputError('请单独选择一份不超过 2 MiB 的目录索引。'))
+    try {
+      idle()
+      res.json(installOutline(s, req.file?.buffer))
+    } catch (error) {
+      next(error)
+    }
+  })
+})
 const idOf = (r) => Number.parseInt(r.params.id) || 0
 api.get('/notes/:id', (req, res) => {
-  const d = req.params.id.startsWith('file:')
-    ? s.db.prepare('SELECT * FROM docs WHERE external=?').get(req.params.id)
-    : s.db.prepare('SELECT * FROM docs WHERE id=?').get(idOf(req))
+  const d = visibleNote(s, req.params.id)
   if (!d) return res.status(404).json({ error: '找不到这篇笔记。' })
   delete d.external
   delete d.revision
   delete d.plain
+  d.trail = snapshot(s)?.trails.get(d.id)
   res.json(d)
 })
 api.post('/notes/:id', (req, res) => {
@@ -219,6 +263,8 @@ async function schedule() {
 }
 setInterval(() => schedule().catch(() => {}), 60000).unref()
 app.use((e, req, res, next) => {
+  if (res.headersSent) return res.destroy()
+  if (e?.type === 'entity.too.large') return res.status(413).json({ error: '内容过大，无法处理本次请求。' })
   const err =
     e instanceof multer.MulterError ? '上传超出限制。每批最多 100 个文件，单文件不超过 512 MB。' : problem(e)
   res.status(400).json({ error: err })

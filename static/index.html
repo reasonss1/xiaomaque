@@ -7,6 +7,8 @@
     <title>小麻雀 · 私人笔记库</title>
     <link rel="icon" href="mark.svg" />
     <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="vendor/codemirror.css" />
+    <link rel="stylesheet" href="writing.css" />
     <script src="app.js" type="module"></script>
   </head>
   <body>
@@ -124,6 +126,8 @@
           </section>
           <section id="notes" hidden></section>
           <main id="reader" hidden></main>
+          <button id="outlineShade" aria-label="关闭本文目录" hidden></button>
+          <aside id="pageToc" aria-label="本文目录" hidden></aside>
         </div>
       </div>
     </div>
@@ -136,5 +140,9 @@
       <p id="error" role="alert" class="error"></p>
     </dialog>
     <div id="toast" role="status" hidden></div>
+    <dialog id="composer" aria-label="编辑 Markdown"></dialog>
+    <dialog id="revisions" aria-label="版本历史"></dialog>
+    <dialog id="downloads" aria-label="导出笔记"></dialog>
+    <section id="paper" aria-label="打印预览"></section>
   </body>
 </html>

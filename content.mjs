@@ -166,20 +166,7 @@ const rules = {
   disallowedTagsMode: 'discard',
   nestingLimit: 80,
 }
-export async function render(store, d, opts = {}) {
-  const source = text(
-    d.content?.source ||
-      d.body ||
-      d.body_asl ||
-      d.body_html ||
-      d.bodyHtml ||
-      d.body_sheet ||
-      d.body_table ||
-      d.body_lake ||
-      d.bodyLake ||
-      d.content?.html ||
-      d.body_draft
-  )
+export function prepareDocument(d, opts = {}) {
   let h = richDocument(d, opts)
   if (d.body_draft && d.body && d.body_draft !== d.body && !['0', 0].includes(d.status))
     h += '<details><summary>另有草稿版本</summary><pre>' + esc(text(d.body_draft)) + '</pre></details>'
@@ -205,6 +192,23 @@ export async function render(store, d, opts = {}) {
     } else if (obj?.code && typeof obj.code === 'string') a.replaceWith($('<pre>').text(obj.code))
     else if (!a.text().trim()) a.replaceWith($('<em>').text('［语雀卡片，详见原文］'))
   }
+  return $
+}
+export async function render(store, d, opts = {}) {
+  const source = text(
+    d.content?.source ||
+      d.body ||
+      d.body_asl ||
+      d.body_html ||
+      d.bodyHtml ||
+      d.body_sheet ||
+      d.body_table ||
+      d.body_lake ||
+      d.bodyLake ||
+      d.content?.html ||
+      d.body_draft
+  )
+  const $ = prepareDocument(d, opts)
   const warnings = new Set()
   if ($('em').text().includes('语雀卡片') || ['Board', 'Design'].includes(d.type))
     warnings.add('部分卡片或画板请对照原件')
@@ -215,7 +219,8 @@ export async function render(store, d, opts = {}) {
     const u = (a.attr(field) || a.attr('data-src') || '').trim()
     let file
     try {
-      if (u.startsWith('data:image/') && u.includes(';base64,') && u.length < 14500000)
+      if (opts.localOnly) file = opts.existing?.(u, image)
+      else if (u.startsWith('data:image/') && u.includes(';base64,') && u.length < 14500000)
         file = await cacheFile(store, Buffer.from(u.split(',')[1], 'base64'), '内嵌图片')
       else if (/^https:\/\//i.test(u)) file = await remote(store, u, opts)
       else if (opts.resolve) file = await opts.resolve(u)

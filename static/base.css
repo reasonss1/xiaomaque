@@ -1110,90 +1110,210 @@ dialog::backdrop {
 }
 
 /* Book navigation */
-.tree-head {
-  padding: 13px 12px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+#sidebar {
+  background: #f7f8f9;
 }
-.tree-head button,
-.count [data-mode] {
-  font-size: 13px;
-  padding: 5px 7px;
+#nav button.book-row {
+  margin: 1px 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  gap: 9px;
+  color: #38413f;
+}
+#nav .book-row.active,
+#nav .book-row:hover {
+  background: #e8eaec;
+  color: #202724;
+}
+#nav .book-row svg {
+  width: 16px;
+  color: #747c80;
+}
+#nav .book-row small {
+  font-size: 12px;
+  color: #848a8c;
+}
+#nav,
+#notes,
+#reader,
+.tree-body {
+  overscroll-behavior: contain;
+}
+#notes {
+  width: clamp(300px, 25vw, 350px);
+  background: white;
+  flex-shrink: 0;
+}
+.tree-title {
+  padding: 19px 20px 9px;
+  font-size: 17px;
+  font-weight: 660;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  color: #242827;
+}
+.tree-head,
+.tree-actions,
+.list-actions {
+  display: flex;
+  align-items: center;
+}
+.tree-head {
+  position: relative;
+  justify-content: space-between;
+  padding: 0 12px 7px 20px;
+  flex-shrink: 0;
+  color: #454849;
+  font-size: 14px;
+}
+.tree-actions {
+  gap: 3px;
+}
+.tree-actions > button,
+[data-locate] {
+  padding: 6px;
+  color: #6d7479;
+  border-radius: 5px;
+}
+.tree-actions > button:hover,
+[data-locate]:hover,
+.tree-actions > button[aria-expanded='true'] {
+  background: #eef0f1;
+  color: #272c2e;
+}
+.tree-actions svg,
+[data-locate] svg {
+  width: 18px;
+  height: 18px;
+}
+#levelMenu {
+  position: absolute;
+  z-index: 4;
+  right: 12px;
+  top: 34px;
+  background: #fff;
+  box-shadow: 0 6px 24px #1928271c;
+  border: 1px solid #e3e6e7;
+  border-radius: 10px;
+  padding: 5px;
+  min-width: 148px;
+}
+#levelMenu button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  border-radius: 6px;
+  padding: 7px 13px;
+  font-size: 14px;
+}
+#levelMenu button:hover {
+  background: #f3f5f6;
+}
+#levelMenu [data-mode] {
   color: var(--teal);
+  border-top: 1px solid var(--line);
+}
+.list-actions {
+  gap: 5px;
+}
+.list-actions [data-mode] {
+  padding: 4px 7px;
+  color: var(--teal);
+  font-size: 13px;
 }
 .tree-body {
   flex: 1;
   overflow: auto;
-  padding: 10px 9px 25px;
+  padding: 0 11px 35px;
   scrollbar-width: thin;
+  overflow-anchor: none;
 }
 .tree-body ul {
   margin: 0;
-  list-style: none;
   padding: 0;
+  list-style: none;
 }
 .tree-body ul ul {
-  margin-left: 13px;
-  border-left: 1px solid var(--line);
-  padding-left: 5px;
-}
-.tree-body ul ul ul ul ul {
-  margin-left: 6px;
+  margin-left: 23px;
+  min-width: 120px;
 }
 .node-row {
   display: flex;
-  align-items: flex-start;
-  gap: 1px;
-  margin: 2px 0;
+  align-items: center;
+  gap: 0;
+  border-radius: 6px;
+  height: 35px;
+  min-width: 120px;
+  color: #343739;
+}
+.node-row:hover,
+.node-row button:hover {
+  background: #f5f6f7;
 }
 .node-row button {
+  height: 35px;
   line-height: 1.5;
-  min-height: 37px;
-  gap: 7px;
-  padding: 8px 6px;
+  gap: 0;
+  padding: 0;
+  border-radius: 6px;
+  color: inherit;
 }
 .node-row .twist {
-  width: 26px;
+  width: 23px;
   flex-shrink: 0;
-  color: var(--muted);
+  align-self: stretch;
 }
-.twist svg {
-  width: 16px;
-  height: 16px;
+.node-row .twist:hover {
+  background: #e5e8ea;
 }
-.twist[aria-expanded='true'] svg {
+.node-row svg {
+  height: 14px;
+  width: 23px;
+  padding: 0 4px;
+  stroke-width: 2.2;
+  color: #8f9599;
+}
+.node-row [aria-expanded='true'] svg {
   transform: rotate(90deg);
 }
-.node-label {
+.node-row .node-label {
   flex: 1;
   text-align: left;
   justify-content: flex-start;
-  align-items: flex-start;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  padding-right: 8px;
 }
-.node-label svg {
-  margin-top: 2px;
-  color: var(--muted);
-  width: 16px;
-  height: 16px;
+.node-label span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
-.node-label small {
-  margin-left: auto;
-}
-.node-label.directory {
-  font-weight: 550;
-}
-.node-label.directory svg,
-.node-label.chosen svg {
-  color: var(--teal);
-}
-.node-label.chosen {
-  background: var(--pale);
-  color: #155e4f;
-  font-weight: 600;
+.node-row:has(.chosen),
+.node-row:has(.chosen) button {
+  background: #eceef0;
+  color: #191d1f;
+  font-weight: 660;
 }
 .node-row.leaf {
-  padding-left: 27px;
+  padding-left: 23px;
+}
+.node-row.found {
+  animation: locate-note 1.25s ease-out;
+}
+@keyframes locate-note {
+  from {
+    box-shadow:
+      inset 3px 0 var(--teal),
+      0 0 0 1px #56a28b;
+  }
+  to {
+    box-shadow:
+      inset 0 0 transparent,
+      0 0 0 1px transparent;
+  }
 }
 .crumbs {
   display: flex;
@@ -1214,10 +1334,67 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 .crumbs button:focus-visible,
-.node-label:focus {
+.node-label:focus-visible {
   outline: 2px solid #66af99;
   outline-offset: -2px;
 }
+.mobile-locate {
+  display: none;
+}
+@media (min-width: 1000px) and (max-width: 1080px) {
+  #sidebar {
+    display: flex;
+    position: static;
+    width: 220px;
+  }
+  #menu {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #notes {
+    width: 100%;
+  }
+  .mobile-locate {
+    display: inline-flex;
+  }
+  .tree-actions > button,
+  .tools [data-locate] {
+    padding: 8px;
+  }
+  .tree-title {
+    padding-top: 13px;
+  }
+  .tree-body ul ul {
+    margin-left: 22px;
+  }
+  .node-row,
+  .node-row button {
+    height: 36px;
+  }
+  .node-row .twist {
+    width: 28px;
+  }
+  .node-row svg {
+    width: 28px;
+    padding: 0 6px;
+  }
+  .node-row.leaf {
+    padding-left: 28px;
+  }
+  .tools [data-locate] svg {
+    display: block;
+  }
+  .tools .back {
+    margin-right: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node-row.found {
+    animation: none;
+  }
+}
+
 #zipProgress {
   display: block;
   width: 100%;
@@ -1242,19 +1419,4 @@ dialog::backdrop {
 #zipLog li {
   padding: 5px 0;
   border-top: 1px solid var(--line);
-}
-@media (max-width: 760px) {
-  .node-row button {
-    min-height: 44px;
-    padding-top: 11px;
-  }
-  .node-row .twist {
-    width: 35px;
-  }
-  .node-row.leaf {
-    padding-left: 36px;
-  }
-  .tree-body ul ul {
-    margin-left: 14px;
-  }
 }
