@@ -1,0 +1,34 @@
+# Local-only state, imports and exports
+.xiaomaque/
+data/
+state/
+media/
+uploads/
+exports/
+yuque_export/
+.yuque_export_state/
+projects.json
+app.json
+secrets.json
+*.sqlite*
+*.db
+*.db-*
+*.lakebook
+*.zip
+*.tar
+*.gz
+*.enex
+*.pem
+*.key
+.env
+.env.*
+*.log
+
+# Tooling
+node_modules/
+coverage/
+playwright-report/
+test-results/
+.DS_Store
+.idea/
+.vscode/

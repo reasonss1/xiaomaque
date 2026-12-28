@@ -1,0 +1,6 @@
+# 第三方组件与格式参考
+
+- [Lucide](https://lucide.dev/) 的图标已整理为 `static/icons.svg`。原始许可和 Feather 图标的版权说明保留在 [lucide-license.txt](../static/lucide-license.txt)。
+- 语雀同步使用 [yuque-open-cli](https://github.com/yuque/yuque-open-cli) 的客户端。小麻雀是独立项目。
+- [Yuque Exporter](https://github.com/Clov614/yuque-exporter) 的文件夹结构和 Markdown 元数据是导入兼容目标。[yuque2markdown](https://github.com/alswl/yuque2markdown) 是解析湖文件时参考的项目。两者均无需安装。
+- 服务、文档转换和测试的依赖由 npm 安装。版本和包来源见 [package-lock.json](../package-lock.json)。各依赖的许可适用于相应组件。

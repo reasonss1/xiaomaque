@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <title>小麻雀 · 私人笔记库</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="base.css" />
+    <script src="app.js" type="module"></script>
+  </head>
+  <body>
+    <div id="login" hidden>
+      <div class="login-wrap">
+        <section class="scene">
+          <img src="bird.svg" alt="" />
+          <h2>读过，记下，再整理。</h2>
+          <p>把散落的笔记收在一处。</p>
+        </section>
+        <form id="auth" method="post">
+          <div class="brand">
+            <img src="mark.svg" alt="" />
+            小麻雀
+          </div>
+          <h1>欢迎回来</h1>
+          <p>输入后台密码，查看你的私人笔记。</p>
+          <label for="pass">访问密码</label>
+          <div class="passfield">
+            <i data-icon="key-round"></i>
+            <input
+              name="password"
+              id="pass"
+              autocomplete="current-password"
+              type="password"
+              required
+              placeholder="请输入密码"
+            />
+            <button type="button" id="see" title="显示密码"><i data-icon="eye"></i></button>
+          </div>
+          <div class="error" role="alert" id="loginError"></div>
+          <button class="primary" type="submit">
+            进入笔记库
+            <i data-icon="arrow-right"></i>
+          </button>
+          <small>
+            <i data-icon="lock-keyhole"></i>
+            私人笔记库 · 仅登录后可见
+          </small>
+        </form>
+      </div>
+    </div>
+    <div id="shell" hidden>
+      <button id="shade" aria-label="关闭侧栏"></button>
+      <aside id="sidebar">
+        <div class="brand">
+          <img src="mark.svg" alt="" />
+          小麻雀
+        </div>
+        <button class="primary full" data-open="import">
+          <i data-icon="upload"></i>
+          导入笔记
+        </button>
+        <div id="nav"></div>
+        <div class="bottom">
+          <button data-open="sync">
+            <i data-icon="refresh-cw"></i>
+            语雀同步
+          </button>
+          <button data-open="history">
+            <i data-icon="clock-3"></i>
+            导入记录
+          </button>
+          <div class="person">
+            <span>雀</span>
+            <div>
+              <b>我的空间</b>
+              <small>私人笔记库</small>
+            </div>
+            <button data-open="account" title="修改密码"><i data-icon="settings"></i></button>
+            <button id="logout" title="退出登录"><i data-icon="log-out"></i></button>
+          </div>
+        </div>
+      </aside>
+      <div id="desk">
+        <header>
+          <button id="menu" title="打开目录"><i data-icon="menu"></i></button>
+          <b id="crumb">全部笔记</b>
+          <span class="security">
+            <i data-icon="lock-keyhole"></i>
+            私有
+          </span>
+          <label class="search">
+            <i data-icon="search"></i>
+            <input type="search" id="search" placeholder="搜索标题、正文、标签" aria-label="全文搜索" />
+            <kbd>/</kbd>
+          </label>
+        </header>
+        <button id="running" data-open="history" hidden></button>
+        <div id="workspace">
+          <section id="welcome" hidden>
+            <div class="first">
+              <img src="bird.svg" alt="" />
+              <h1>导入你的语雀笔记</h1>
+              <p>先从一个知识库开始。原文保存在这里，选入「待整理」也不会发布到网站。</p>
+              <div>
+                <button class="primary" data-open="import">
+                  <i data-icon="folder-up"></i>
+                  批量导入文件
+                </button>
+                <button class="outline" data-open="sync">
+                  <i data-icon="refresh-cw"></i>
+                  连接语雀
+                </button>
+              </div>
+            </div>
+            <div class="guide">
+              <b>没有 Token 怎么导入？</b>
+              <ol>
+                <li>在语雀电脑端打开个人知识库，到「设置」里找「导出」。</li>
+                <li>若可以导出知识库，保留原始 .lakebook 或含 Markdown 的 ZIP，无需解压。</li>
+                <li>一次选中多个导出文件。若只能逐篇导出，也可以批量选择文档。</li>
+              </ol>
+            </div>
+          </section>
+          <section id="notes" hidden></section>
+          <main id="reader" hidden></main>
+        </div>
+      </div>
+    </div>
+    <dialog id="modal">
+      <div class="modalhead">
+        <h2 id="modalTitle"></h2>
+        <button id="close" aria-label="关闭"><i data-icon="x"></i></button>
+      </div>
+      <div id="panel"></div>
+      <p id="error" role="alert" class="error"></p>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
