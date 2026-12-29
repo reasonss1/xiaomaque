@@ -32,3 +32,6 @@ test-results/
 .DS_Store
 .idea/
 .vscode/
+
+# Locally built editor and its dependency notices
+static/vendor/

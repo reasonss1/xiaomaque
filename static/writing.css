@@ -331,42 +331,6 @@
   min-width: 0;
   min-height: 0;
 }
-#markdownEditor .CodeMirror {
-  height: 100%;
-  color: #1f3330;
-  background: #fcfdfc;
-  font:
-    15px/1.85 ui-monospace,
-    Consolas,
-    monospace;
-  font-variant-ligatures: none;
-}
-#markdownEditor .CodeMirror-scroll {
-  overscroll-behavior: contain;
-}
-#markdownEditor .CodeMirror-lines {
-  padding-block: 23px 42vh;
-}
-#markdownEditor .CodeMirror pre.CodeMirror-line,
-#markdownEditor .CodeMirror pre.CodeMirror-line-like {
-  padding: 0 25px;
-}
-#markdownEditor .CodeMirror-selected {
-  background: #d3eae1;
-}
-#markdownEditor .cm-header {
-  color: #166a52;
-}
-#markdownEditor .cm-quote {
-  color: #8c622f;
-}
-#markdownEditor .cm-link,
-#markdownEditor .cm-string {
-  color: #1c628b;
-}
-#markdownEditor .cm-comment {
-  color: #8451a0;
-}
 #renderDraft {
   overflow: auto;
   padding: 23px 30px 80px;
@@ -472,15 +436,8 @@
   }
   #formatting::after {
     content: '';
-    width: 112px;
+    width: 166px;
     height: 34px;
-  }
-  #markdownEditor .CodeMirror pre.CodeMirror-line,
-  #markdownEditor .CodeMirror pre.CodeMirror-line-like {
-    padding: 0 16px;
-  }
-  #markdownEditor .CodeMirror {
-    font-size: 16px;
   }
   #renderDraft {
     padding: 15px 18px 55px;

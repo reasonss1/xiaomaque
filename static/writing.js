@@ -1,3 +1,11 @@
+import { layoutTables } from './table-layout.js'
+let editorReady
+function loadEditor() {
+  return (editorReady ??= import('./vendor/editor.js').catch(() => {
+    editorReady = undefined
+    throw new Error('本地编辑组件加载失败，请刷新重试。')
+  }))
+}
 const scripts = new Map()
 function localScript(name) {
   if (!scripts.has(name))
@@ -190,7 +198,11 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     current = d
     tocMode = 'heading'
     $('#showOutline').onclick = () => setToc(toc.hidden, true)
-    if ($('#writeNote')) $('#writeNote').onclick = () => openEditor(d).catch(onError)
+    layoutTables(reader)
+    if ($('#writeNote')) {
+      $('#writeNote').onclick = () => openEditor(d).catch(onError)
+      loadEditor().catch(() => {})
+    }
     if ($('#historyNote')) $('#historyNote').onclick = () => history(d).catch(onError)
     $('#exportNote').onclick = () => exportNote(d.id)
     buildToc()
@@ -235,6 +247,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     paper.innerHTML = `<h1>${esc(d.title)}</h1><div class="prose"></div>`
     const body = paper.querySelector('.prose')
     body.innerHTML = d.body
+    layoutTables(body)
     const first = body.querySelector(':scope > h1:first-child')
     if (first?.textContent.trim() === d.title) first.remove()
     for (const a of body.querySelectorAll('a[href^="/"]')) a.removeAttribute('href')
@@ -383,68 +396,11 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
   ]
   function format(command) {
     if (!cm || saving) return
-    if (command === 'undo' || command === 'redo') {
-      cm[command]()
-      cm.focus()
-      return
-    }
-    const selected = cm.getSelection()
-    const from = cm.getCursor('from'),
-      to = cm.getCursor('to')
-    function insert(value, offset = 0, length = 0) {
-      const base = cm.indexFromPos(from)
-      cm.replaceSelection(value, 'end', '+format')
-      if (length) cm.setSelection(cm.posFromIndex(base + offset), cm.posFromIndex(base + offset + length))
-    }
-    function block(text) {
-      const top = from.ch || (from.line && cm.getLine(from.line - 1)) ? '\n\n' : ''
-      const bottom = to.ch < cm.getLine(to.line).length ? '\n\n' : '\n'
-      insert(top + text + bottom)
-    }
-    cm.operation(() => {
-      if (command === 'bold' || command === 'code') {
-        const m = command === 'bold' ? '**' : selected.includes('`') ? '``' : '`'
-        const inner = selected || (command === 'bold' ? '加粗文字' : '代码')
-        if (selected.startsWith(m) && selected.endsWith(m) && selected.length > 2 * m.length)
-          insert(selected.slice(m.length, -m.length))
-        else insert(m + inner + m, m.length, inner.length)
-      } else if (command === 'link') {
-        const label = selected || '链接文字'
-        insert('[' + label + '](https://)', label.length + 3, 8)
-      } else if (command === 'block') {
-        const marks = selected.match(/`{3,}/g) || []
-        const fence = '`'.repeat(Math.max(3, ...marks.map((s) => s.length + 1)))
-        block(fence + '\n' + (selected || '代码') + '\n' + fence)
-      } else if (command === 'table') {
-        block('| 列一 | 列二 | 列三 |\n| --- | --- | --- |\n| 内容 | 内容 | 内容 |\n| 内容 | 内容 | 内容 |')
-      } else {
-        const last = to.line > from.line && to.ch === 0 ? to.line - 1 : to.line
-        let counter = 1
-        const lines = []
-        for (let i = from.line; i <= last; i++) {
-          const line = cm.getLine(i)
-          if (command.startsWith('h')) {
-            const level = Number(command.slice(1))
-            lines.push((level ? '#'.repeat(level) + ' ' : '') + line.replace(/^\s{0,3}#{1,6}(?:\s+|$)/, ''))
-          } else if (command === 'quote') lines.push(line.startsWith('> ') ? line.slice(2) : '> ' + line)
-          else
-            lines.push(
-              (command === 'bullets' ? '- ' : counter++ + '. ') + line.replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
-            )
-        }
-        cm.replaceRange(
-          lines.join('\n'),
-          { line: from.line, ch: 0 },
-          { line: last, ch: cm.getLine(last).length },
-          '+format'
-        )
-        cm.setCursor({ line: last, ch: lines.at(-1).length })
-      }
-    })
-    cm.focus()
+    cm.flush()
+    cm.format(command)
   }
   function dirty() {
-    return !!(editing && cm && cm.getValue() !== normalize(editing.source))
+    return !!(editing && cm?.dirty())
   }
   function draftValue() {
     const value = cm.getValue()
@@ -460,6 +416,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     clearTimeout(previewTimer)
     previewSeq++
     removeEventListener('beforeunload', unload)
+    cm?.destroy()
     cm = null
     editing = false
     saving = false
@@ -488,6 +445,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
   }
   async function save() {
     if (!cm || !editing || saving) return
+    cm.flush()
     if (!dirty()) {
       finishEditor()
       toast('内容未改动')
@@ -497,7 +455,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       source = draftValue()
     saving = true
     showError('')
-    cm.setOption('readOnly', true)
+    cm.setLocked(true)
     $('#saveNote').disabled = true
     $('#saveNote').textContent = '保存中…'
     try {
@@ -523,7 +481,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     } finally {
       if (cm && editing === d) {
         saving = false
-        cm.setOption('readOnly', false)
+        cm.setLocked(false)
         $('#saveNote').disabled = false
         $('#saveNote').textContent = '保存'
       }
@@ -535,10 +493,10 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     editor.querySelector('[data-command="undo"]').disabled = !changes.undo
     editor.querySelector('[data-command="redo"]').disabled = !changes.redo
     $('#writeStatus').textContent = dirty() ? '尚未保存' : '未改动'
-    $('#writeCount').textContent = cm.lineCount() + ' 行 · ' + cm.getValue().length + ' 字符'
+    $('#writeCount').textContent = cm.lineCount() + ' 行 · ' + cm.length() + ' 字符'
   }
   async function preview() {
-    if (!editing || !cm || editor.dataset.mode === 'write') return
+    if (!editing || !cm || !['split', 'preview'].includes(editor.dataset.mode)) return
     const seq = ++previewSeq
     const d = editing,
       p = $('#renderDraft')
@@ -549,6 +507,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       if (seq !== previewSeq || editing !== d) return
       const top = p.scrollTop
       p.querySelector('.prose').innerHTML = result.body
+      layoutTables(p)
       const warn = p.querySelector('.warn')
       warn.textContent = [
         result.attention,
@@ -564,14 +523,17 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
   }
   function mode(target) {
     if (target === 'split' && matchMedia('(max-width:760px)').matches) target = 'write'
+    clearTimeout(previewTimer)
+    previewSeq++
+    cm?.flush()
     editor.dataset.mode = target
     for (const b of editor.querySelectorAll('[data-view]'))
       b.setAttribute('aria-pressed', String(target === b.dataset.view))
     if (cm && target !== 'preview') {
-      cm.refresh()
+      cm.setLive(target === 'live')
       cm.focus()
     }
-    if (target !== 'write') preview()
+    if (target === 'split' || target === 'preview') preview()
   }
   window.addEventListener('resize', () => {
     if (editor.open && editor.dataset.mode === 'split' && matchMedia('(max-width:760px)').matches)
@@ -588,11 +550,11 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
    <div class="writeBar"><div id="formatting" role="toolbar" aria-label="格式工具">
    <select id="headingLevel" aria-label="设置段落标题" title="设置段落标题"><option disabled selected value="">段落样式</option>${options.map((x, i) => `<option value="h${i}">${x}</option>`).join('')}</select>
    ${commands.map(([i, t, k]) => `<button data-command="${k}" aria-label="${t}" title="${t}">${icon(i)}<span>${t}</span></button>`).join('')}</div>
-   <div class="views"><button data-view="write">编辑</button><button data-view="split">分栏</button><button data-view="preview">预览</button></div></div>
+   <div class="views"><button data-view="live">即时</button><button data-view="write">源码</button><button data-view="split">分栏</button><button data-view="preview">预览</button></div></div>
    <div id="writeError" hidden role="alert"></div>
    <div class="editorArea"><div id="markdownEditor"></div>
     <div id="renderDraft"><b>预览</b><div class="warn" hidden></div><div class="prose"></div></div></div>
-   <footer><span id="writeCount"></span><button id="saveDraft" hidden>下载草稿</button><span>保存为私库版本 · 不回写语雀</span></footer>
+   <footer><span id="writeCount"></span><span class="block-tip">拖左侧手柄移动整块 · 拖表格边线调整宽高</span><button id="saveDraft" hidden>下载草稿</button><span>保存为私库版本 · 不回写语雀</span></footer>
    </div>`
     $('#cancelNote').onclick = cancel
     $('#saveNote').onclick = save
@@ -602,27 +564,16 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       if (e.target.closest('a')) e.preventDefault()
     }
     try {
-      for (const script of ['codemirror', 'xml', 'markdown']) await localScript(script)
-      if (!editor.open || task !== run) return
-      cm = window.CodeMirror($('#markdownEditor'), {
-        value: normalize(d.source),
-        mode: 'markdown',
-        lineWrapping: true,
-        inputStyle: 'textarea',
-        tabSize: 4,
-        indentUnit: 4,
-        dragDrop: false,
-        screenReaderLabel: 'Markdown 正文',
-        extraKeys: {
-          'Ctrl-S': save,
-          'Cmd-S': save,
-          'Ctrl-B': () => format('bold'),
-          'Cmd-B': () => format('bold'),
-          'Ctrl-Z': 'undo',
-          'Cmd-Z': 'undo',
-          'Ctrl-Shift-Z': 'redo',
-          'Cmd-Shift-Z': 'redo',
-          'Ctrl-Y': 'redo',
+      const { create } = await loadEditor()
+      if (!editor.open || task !== run || editing !== d) return
+      cm = create($('#markdownEditor'), {
+        source: normalize(d.source),
+        nonce: document.querySelector('script[src="app.js"]').nonce,
+        change() {
+          previewSeq++
+          clearTimeout(previewTimer)
+          status()
+          if (['split', 'preview'].includes(editor.dataset.mode)) previewTimer = setTimeout(preview, 440)
         },
       })
       $('#formatting').onmousedown = (e) => {
@@ -636,19 +587,13 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
         format(e.target.value)
         e.target.value = ''
       }
-      cm.on('change', () => {
-        previewSeq++
-        clearTimeout(previewTimer)
-        status()
-        if (editor.dataset.mode !== 'write') previewTimer = setTimeout(preview, 440)
-      })
       editor.querySelector('.views').onclick = (e) => {
         const b = e.target.closest('button')
         if (b) mode(b.dataset.view)
       }
       $('#saveNote').disabled = false
       addEventListener('beforeunload', unload)
-      mode(matchMedia('(min-width:1024px)').matches ? 'split' : 'write')
+      mode('live')
       status()
     } catch (e) {
       showError(e.message)

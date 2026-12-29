@@ -1,11 +1,22 @@
 import MarkdownIt from 'markdown-it'
 import sanitize from 'sanitize-html'
+import { layoutComment } from './static/table-layout.js'
 import { load } from 'cheerio'
 import { fileTypeFromBuffer } from 'file-type'
 import { hash } from './store.mjs'
 import path from 'node:path'
 const md = new MarkdownIt({ html: true, breaks: true, linkify: false, maxNesting: 32 })
 const exporterMd = new MarkdownIt({ html: true, breaks: true, linkify: false, maxNesting: 32 })
+for (const parser of [md, exporterMd]) {
+  parser.renderer.rules.table_open = (tokens, i, options, env, self) => {
+    const prev = tokens[i - 1]
+    if (prev?.type === 'html_block' && prev.map[1] === tokens[i].map[0]) {
+      const code = layoutComment(prev.content)
+      if (code) tokens[i].attrSet('data-xmq-grid', code)
+    }
+    return self.renderToken(tokens, i, options)
+  }
+}
 const destination = exporterMd.helpers.parseLinkDestination
 exporterMd.helpers.parseLinkDestination = (src, start, end) => {
   // Yuque Exporter writes literal spaces, parentheses and '#' in local paths.
@@ -154,6 +165,7 @@ const rules = {
     ]),
   ],
   allowedAttributes: {
+    table: ['data-xmq-grid'],
     a: ['href', 'rel', 'target'],
     img: ['src', 'loading', 'alt'],
     td: ['colspan', 'rowspan'],

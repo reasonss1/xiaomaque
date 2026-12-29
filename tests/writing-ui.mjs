@@ -63,8 +63,13 @@ async function main() {
   }
   const editor = async () => {
     await click('#writeNote')
-    await wait('#composer .CodeMirror')
+    await wait('#composer .cm-editor')
     await wait('#saveNote:enabled')
+    if (await sel('[data-view=split]').isVisible()) await click('[data-view=split]')
+    await page.evaluate(async () => {
+      const { viewFor } = await import('./vendor/editor.js')
+      globalThis.testView = viewFor(document.querySelector('.cm-editor'))
+    })
   }
   const cm = (fn) => page.evaluate(fn)
   for (const u of ['notes/1/history', 'notes/1/export/md', 'notes/1/export/zip'])
@@ -106,35 +111,32 @@ async function main() {
   await click('.toc-modes [data-toc="aux"]')
   assert.equal(await page.locator('#pageToc .auxiliary').count(), 1)
   await editor()
-  assert(await cm(() => document.querySelector('.CodeMirror').CodeMirror.getValue().includes('\x00保留')))
+  assert(await cm(() => testView.state.doc.toString().includes('\x00保留')))
   await shot('editing')
   await click('#saveNote')
   assert.equal((await api(url + '/history')).rows.length, 1)
   await editor()
-  await cm(() => document.querySelector('.CodeMirror').CodeMirror.setCursor({ line: 2, ch: 2 }))
+  await cm(() => testView.dispatch({ selection: { anchor: testView.state.doc.line(3).from + 2 } }))
   await sel('#headingLevel').selectOption('h2')
-  assert.equal(await cm(() => document.querySelector('.CodeMirror').CodeMirror.getLine(2)), '## 普通段落')
+  assert.equal(await cm(() => testView.state.doc.line(3).text), '## 普通段落')
   await click('[data-command=undo]')
-  assert.equal(await cm(() => document.querySelector('.CodeMirror').CodeMirror.getLine(2)), '普通段落')
+  assert.equal(await cm(() => testView.state.doc.line(3).text), '普通段落')
   await click('[data-command=redo]')
   await wait('#renderDraft h2:text-is("普通段落")')
   await page.waitForFunction(() => document.querySelector('#renderDraft img')?.naturalWidth > 0)
   for (const cmd of ['bold', 'bullets', 'numbers', 'quote', 'link', 'code', 'block', 'table']) {
-    await cm(() => document.querySelector('.CodeMirror').CodeMirror.setCursor({ line: 6, ch: 1 }))
-    const before = await cm(() => document.querySelector('.CodeMirror').CodeMirror.getValue())
+    await cm(() => testView.dispatch({ selection: { anchor: testView.state.doc.line(7).from + 1 } }))
+    const before = await cm(() => testView.state.doc.toString())
     await click('[data-command="' + cmd + '"]')
-    assert(before !== (await cm(() => document.querySelector('.CodeMirror').CodeMirror.getValue())), cmd)
+    assert(before !== (await cm(() => testView.state.doc.toString())), cmd)
     await click('[data-command=undo]')
-    assert(
-      before === (await cm(() => document.querySelector('.CodeMirror').CodeMirror.getValue())),
-      cmd + ' undo'
-    )
+    assert(before === (await cm(() => testView.state.doc.toString())), cmd + ' undo')
   }
   page.once('dialog', (d) => d.dismiss())
   await click('#cancelNote')
   await wait('#composer[open]')
   await cm(() =>
-    document.querySelector('.CodeMirror').CodeMirror.replaceRange('私库修改关键字', { line: 6, ch: 0 })
+    testView.dispatch({ changes: { from: testView.state.doc.line(7).from, insert: '私库修改关键字' } })
   )
   await page.keyboard.press('Control+s')
   await page.waitForSelector('#composer', { state: 'hidden' })
@@ -236,7 +238,7 @@ async function main() {
   await shot('mobile-read')
   await editor()
   await shot('mobile-editor')
-  await cm(() => document.querySelector('.CodeMirror').CodeMirror.setCursor({ line: 0, ch: 1 }))
+  await cm(() => testView.dispatch({ selection: { anchor: testView.state.doc.line(1).from + 1 } }))
   await sel('#headingLevel').selectOption('h3')
   await click('[data-view="preview"]')
   await wait('#renderDraft h3:text-is("段落导航")')

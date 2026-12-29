@@ -4,7 +4,7 @@ import memoryStore from 'memorystore'
 import { rateLimit } from 'express-rate-limit'
 import bcrypt from 'bcryptjs'
 import multer from 'multer'
-import { rmSync, existsSync } from 'node:fs'
+import { rmSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
@@ -55,20 +55,29 @@ app.use((req, res, next) => {
   if (req.path === '/' || req.path === '/library') return res.redirect(302, '/library/')
   next()
 })
+// CodeMirror attaches its styles at runtime. Authorize only this page's generated styles.
+const page = readFileSync(path.join(root, 'static/index.html'), 'utf8')
+app.get(['/library/', '/library/index.html'], (req, res) => {
+  const nonce = randomBytes(20).toString('base64')
+  const policy = res
+    .get('Content-Security-Policy')
+    .replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`)
+  res.set('Content-Security-Policy', policy)
+  res.type('html').send(page.replace('<script src="app.js"', `<script nonce="${nonce}" src="app.js"`))
+})
+app.get('/library/vendor/editor.js', (req, res, next) => {
+  res.vary('Accept-Encoding')
+  if (!req.acceptsEncodings('gzip')) return next()
+  res.set('Content-Encoding', 'gzip').type('js').sendFile(path.join(root, 'static/vendor/editor.js.gz'))
+})
 app.use(
   '/library',
   express.static(path.join(root, 'static'), { etag: false, index: 'index.html', redirect: false })
 )
 // Serve the pinned browser assets locally without exposing the full dependency tree.
-const editorBase = new URL('../', import.meta.resolve('codemirror'))
 const diffBase = new URL('../', import.meta.resolve('diff'))
 const assets = {
-  'codemirror.js': new URL('lib/codemirror.js', editorBase),
-  'codemirror.css': new URL('lib/codemirror.css', editorBase),
-  'markdown.js': new URL('mode/markdown/markdown.js', editorBase),
-  'xml.js': new URL('mode/xml/xml.js', editorBase),
   'diff.min.js': new URL('dist/diff.min.js', diffBase),
-  'codemirror.LICENSE.txt': new URL('LICENSE', editorBase),
   'diff.LICENSE.txt': new URL('LICENSE', diffBase),
 }
 for (const [name, url] of Object.entries(assets)) {
