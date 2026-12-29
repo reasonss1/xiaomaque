@@ -6,3 +6,19 @@
 - 语雀同步使用 [yuque-open-cli](https://github.com/yuque/yuque-open-cli) 的客户端。小麻雀是独立项目。
 - [Yuque Exporter](https://github.com/Clov614/yuque-exporter) 的文件夹结构和 Markdown 元数据是导入兼容目标。[yuque2markdown](https://github.com/alswl/yuque2markdown) 是解析湖文件时参考的项目。两者均无需安装。
 - 服务、文档转换和测试的依赖由 npm 安装。版本和包来源见 [package-lock.json](../package-lock.json)。各依赖的许可适用于相应组件。
+
+## 组件许可
+
+[小麻雀的 MIT 许可证](../LICENSE)适用于本项目自有代码。第三方组件的版权和许可仍归各自作者。重新分发时请保留相应声明。以下为主要依赖，详细版本以锁文件为准。
+
+| 许可 | 组件 |
+| --- | --- |
+| MIT | CodeMirror、Express、markdown-it、sanitize-html、语雀 CLI、Zod 等 |
+| Apache-2.0 | MCP TypeScript SDK、Playwright |
+| BSD-3-Clause | jsdiff、bcryptjs、@hapi/iron |
+| BSD-2-Clause | Mammoth |
+| ISC | YAML、Lucide 自有图标 |
+| ISC 与 MIT | Lucide 图标集合含源自 Feather 的图标，见[图标许可原文](../static/lucide-license.txt) |
+| MIT 或 GPL-3.0-or-later | JSZip 在本项目中选用 MIT |
+
+间接依赖还包括 PSF-2.0 的 argparse、同时含 MIT 和 Zlib 声明的 pako。依赖包内的 LICENSE 和 NOTICE 文件应随相应代码保留。

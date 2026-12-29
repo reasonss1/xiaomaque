@@ -43,5 +43,6 @@
     "@modelcontextprotocol/client": "2.6.0",
     "playwright": "1.66.1",
     "prettier": "3.6.2"
-  }
+  },
+  "license": "MIT"
 }

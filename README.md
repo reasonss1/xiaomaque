@@ -151,3 +151,9 @@ npm start
 ## 更多文档
 
 [安装与使用](docs/guide.md) · [MCP 接入](docs/mcp.md) · [语雀迁移](docs/migrate.md) · [部署、备份与升级](docs/deploy.md) · [第三方组件与致谢](docs/third-party.md)
+
+## 参与维护
+
+遇到问题可以[提交 Issue](https://github.com/reasonss1/xiaomaque/issues)，注明浏览器、版本和复现步骤。欢迎提交改动和测试。请用虚构笔记复现，提交前移除真实导出包、登录信息、Key 和私人内容。
+
+小麻雀使用 [MIT 许可证](LICENSE)，版权所有 © 2026 小麻雀贡献者。第三方代码、图标和字体遵循[各自的许可](docs/third-party.md)。
