@@ -3,14 +3,14 @@
 </p>
 <h1 align="center">小麻雀</h1>
 <p align="center"><strong>就是来替代语雀的。</strong></p>
-<p align="center">把语雀的目录、文章和图片搬回来，接着用 Markdown 写。</p>
+<p align="center">把语雀知识库搬回自己手里，接着用 Markdown 写。再导入同一篇，自己的改稿还在。</p>
 <p align="center"><strong>MCP 自由</strong> · 自托管，无需语雀会员。AI 能读哪本、能不能改，你来定。</p>
 <p align="center">
+  <a href="#和其他开源笔记工具怎么选">开源笔记对比</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/mcp.md">接入 AI</a> ·
   <a href="docs/migrate.md">从语雀搬家</a> ·
   <a href="docs/deploy.md">服务器部署</a> ·
-  <a href="#怎么选">产品对比</a> ·
   <a href="#性能实测">性能实测</a>
 </p>
 
@@ -22,6 +22,28 @@
   <a href="docs/images/mcp.png">MCP 授权</a> ·
   <a href="docs/images/mobile.png">手机阅读</a>
 </p>
+
+<a name="怎么选"></a>
+
+## 和其他开源笔记工具怎么选
+
+**从语雀搬家，最能看出区别的是第二次导入。**
+
+你把一篇观鸟笔记搬到小麻雀，补了一句「下次试试逆光」。一周后，语雀原文也多了一句「这周拍到了三只麻雀」。再导入一次，打开笔记会看到哪句？
+
+**正文里还是你写的「下次试试逆光」。** 只要[匹配到同一篇](docs/migrate.md#重导后怎么知道是同一篇)，小麻雀就把语雀的新内容放进「当前来源」，阅读和搜索仍以你的改稿为准。打开[版本对比](docs/images/compare.png)就能看到两处改动，自己决定要不要合并。整个过程不会回写语雀。
+
+[用两个示例 ZIP 亲手试一次 →](#用一篇示例试试)
+
+| 开源工具 | 它擅长什么 | 什么时候选小麻雀 |
+| --- | --- | --- |
+| [Joplin](https://github.com/laurent22/joplin) | [按目录导入 Markdown](https://joplinapp.org/help/apps/import_export/)，多端离线写作，可选端到端加密同步。 | 你还会反复导入语雀导出包，希望按文档 ID 认出同一篇，保留自己的改稿和备注。 |
+| [思源笔记](https://github.com/siyuan-note/siyuan/blob/master/README.zh-CN.md) | 引用和嵌入内容块，沿双向链接梳理知识。 | 你习惯按知识库目录读整篇文章，想把不同库的文章归到[同一个项目](docs/guide.md#添加项目)，又不想移动原文。 |
+| [Trilium Notes](https://github.com/TriliumNext/Trilium) | 一篇笔记可以出现在树中的多个位置，也能通过 MCP 接入 AI。 | 你想让 AI 只查「自然观察」，看不到「私人日记」。可以[按客户端选库](docs/mcp.md#先选范围再选权限)，分别授权检索、读正文和修改。 |
+| [Memos](https://github.com/usememos/memos) | 随手记一条想法，按时间线和标签回顾。 | 你只记得长文中的一句话，想搜到它，再跳回原目录看相邻的几篇。 |
+| [Docmost](https://github.com/docmost/docmost) | 多人实时编辑团队 Wiki，按空间协作。 | 你自己维护一份私库，想把几本资料交给 AI 整理，随时能撤销授权、恢复正文。 |
+
+小麻雀是单人私库，电脑和手机用浏览器连接同一台服务器。数据由自己备份，目前没有离线客户端、端到端加密或多人实时共编。
 
 ## MCP 自由
 
@@ -48,9 +70,7 @@
 
 ## 搬回来以后，还能接着写
 
-假设你在语雀记了半年的观鸟日志。搬到小麻雀后，你给一篇旧笔记补了拍摄参数。过了几天，又从语雀导出了同一篇。**再导入一次，自己补的内容还在吗？**
-
-在。小麻雀把来源和你手动保存的版本分开。匹配到同一篇笔记时，导入会更新来源。阅读和搜索仍然使用你改过的版本。打开「版本历史」就能逐行对比，决定哪些改动要留下。[用示例试一次 →](#用一篇示例试试)
+用 Yuque Exporter 导出的 Markdown 搬家时，小麻雀会优先用文档 ID 匹配笔记，其次看知识库 ID 和文档链接。没有这些标识时，记得保留知识库名和相对路径，改名或挪动文件可能会导入成另一篇。
 
 | 你想做的事 | 小麻雀怎么做 |
 | --- | --- |
@@ -102,7 +122,7 @@ npm start
 
 ## 从语雀搬家
 
-**用文件搬家，无需向小麻雀提供语雀 Token。** 先挑一个有图片的知识库试一遍，再分批搬其余内容。
+**用文件搬家，无需向小麻雀提供语雀 Token。** 只想把文章和图片存到磁盘，完成第 1 步就可以了。想在自己的服务器上检索、改稿或接入 AI，再把导出包交给小麻雀。先挑一个有图片的知识库试一遍。
 
 1. 在 Windows 上运行 [Yuque Exporter](https://github.com/Clov614/yuque-exporter/releases/tag/v1.0.7)，登录后选「导出知识库」→ Markdown → 开启下载网络图片 → 全部文档。
 2. 把整个 `yuque_export` 文件夹压成 ZIP，保留知识库目录和 `.assets`。不要打包导出工具的登录状态。
@@ -112,16 +132,7 @@ npm start
 
 [Windows 图文迁移步骤、ZIP 结构与常见问题 →](docs/migrate.md)
 
-## 怎么选
-
-| 你最需要什么 | 可以先看 | 和小麻雀的区别 |
-| --- | --- | --- |
-| 用 AI 检索、整理和续写自己的笔记 | [小麻雀 MCP](docs/mcp.md) | 文件导入后就能接入，免语雀会员。直接连接[语雀官方 MCP](https://github.com/yuque/yuque-mcp-server) 需要语雀 API Token。 |
-| 托管知识库、在线创作、对外分享或团队协作 | [语雀](https://www.yuque.com/about/groups) | 小麻雀由自己部署和备份，专注个人资料迁移、阅读与再整理，没有多人协作和公开发布入口。 |
-| 把语雀文档导出到磁盘 | [Yuque Exporter](https://github.com/Clov614/yuque-exporter) | 两者可以配合使用。它负责导出，小麻雀接手目录、检索、项目关联与后续修订。 |
-| 随手记录短想法，按时间线回顾 | [Memos](https://github.com/usememos/memos) | 小麻雀主要按知识库目录和项目找回长文。 |
-| 手机和电脑离线写作，多端同步，可选端到端加密 | [Joplin](https://joplinapp.org/help/) | 小麻雀用浏览器连接同一份数据，没有离线客户端和端到端加密。 |
-| 多人实时编辑团队 Wiki，按空间管理权限 | [Docmost](https://github.com/docmost/docmost) | 小麻雀只有一个使用者，项目用于归类，不划分访问权限。 |
+需要托管服务、团队协作或对外分享，可以继续用[语雀](https://www.yuque.com/about/groups)。
 
 ## 性能实测
 
