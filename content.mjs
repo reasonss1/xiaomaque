@@ -223,7 +223,7 @@ export async function render(store, d, opts = {}) {
   const $ = prepareDocument(d, opts)
   const warnings = new Set()
   if ($('em').text().includes('语雀卡片') || ['Board', 'Design'].includes(d.type))
-    warnings.add('部分卡片或画板请对照原件')
+    warnings.add('部分卡片或画板可能显示不全，请查看原件')
   for (const el of $('img,a').toArray()) {
     const a = $(el),
       image = el.tagName === 'img',
@@ -240,14 +240,14 @@ export async function render(store, d, opts = {}) {
     if (image) {
       if (file && isImage(file.mime)) a.attr({ src: assetPath(file.id), loading: 'lazy' })
       else {
-        warnings.add('有图片未保存到本地')
+        warnings.add('部分图片未能下载')
         a.replaceWith($('<em>').text('［图片未保存' + (a.attr('alt') ? ' · ' + a.attr('alt') : '') + '］'))
       }
     } else if (file) a.attr('href', assetPath(file.id))
     else if (/^https?:\/\//i.test(u)) {
       a.attr({ rel: 'noreferrer noopener', target: '_blank' })
       try {
-        if (domains.has(new URL(u).hostname)) warnings.add('有附件仍需在线打开')
+        if (domains.has(new URL(u).hostname)) warnings.add('部分附件需要联网查看')
       } catch {}
     } else if (u && !u.startsWith('#')) {
       if (opts.doclink) {
@@ -258,14 +258,14 @@ export async function render(store, d, opts = {}) {
         }
       }
       a.removeAttr('href')
-      warnings.add('有相对链接需要核对')
+      warnings.add('请检查文中的相对路径链接')
     }
   }
   const body = sanitize($.html(), rules).trim()
   const work = load(body, {}, false)
   work('p,div,li,tr,h1,h2,h3,td,br,pre').after(' ')
   const plain = work.root().text().replace(/\s+/g, ' ').trim()
-  if (!plain && !body.includes('<img')) warnings.add('原文没有返回可阅读的正文')
+  if (!plain && !body.includes('<img')) warnings.add('没有读到文字或图片')
   return { body, plain, source, attention: [...warnings].join('。') }
 }
 export function folders(toc) {

@@ -1,6 +1,6 @@
 export const settingsTabs = (active) => `<nav class="settings-tabs" aria-label="设置分类">
  <button data-open="account" aria-pressed="${active === 'account'}">登录密码</button>
- <button data-open="mcp" aria-pressed="${active === 'mcp'}">MCP 授权</button>
+ <button data-open="mcp" aria-pressed="${active === 'mcp'}">AI 接入</button>
 </nav>`
 
 export function showMcp({ panel, dialog, api, esc, icon, date, overview }) {
@@ -26,13 +26,13 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
       .filter((id) => k[id])
       .map((id) => rights[id])
   const head = `<div class="mc-endpoint"><div><b>Streamable HTTP</b><code>${esc(url)}</code></div>
-  <button data-copy="url" title="复制服务地址">${icon('copy')}复制地址</button></div>
-  <details class="mc-guide"><summary>如何接入 AI 客户端</summary>
-  <p>为每个客户端创建一个 Key。选择远程 MCP 服务，填入上面的地址。认证选择 Bearer Token，粘贴 Key。如用自定义请求头，填写 <code>Authorization: Bearer &lt;Key&gt;</code>。请勿放入网址或对话。</p>
+  <button data-copy="url" title="复制客户端需要的地址">${icon('copy')}复制地址</button></div>
+  <details class="mc-guide"><summary>怎样连接 AI 客户端</summary>
+  <p>每个客户端使用单独的密钥。添加远程服务（MCP）时，复制上方地址，选择 Bearer Token 并填入密钥。需要自定义请求头时，使用 <code>Authorization: Bearer &lt;Key&gt;</code>。不要把密钥写进网址或聊天记录。</p>
   <b>Codex 的 config.toml 示例</b><pre>${esc(config)}</pre>
   <button data-copy="config">${icon('copy')}复制配置</button>
-  <p>在运行 Codex 的环境中安全设置 XMQ_MCP_KEY，再重启客户端。示例配置中不含 Key。仅支持 OAuth 登录的客户端无法直接使用此方式。</p>
-  <p>试着问 AI “列出我授权的知识库，按目录整理文档索引”。客户端可分页比对文档版本。更改权限后如工具列表未更新，请重连。</p>
+  <p>示例使用环境变量 XMQ_MCP_KEY。请在本机设置它的值并重启 Codex。只支持 OAuth 登录的客户端无法用密钥连接。</p>
+  <p>连接后试着问「你能看到哪些知识库？」。更改权限后，如果工具列表没有更新，请重新连接。</p>
   </details>`
   const back = `<button class="link" data-back>${icon('chevron-left')}返回授权列表</button>`
   function render(html) {
@@ -54,14 +54,14 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
     return `<div class="mc-grant">
    <div class="mc-row"><b>${esc(k.name)}</b><span class="mc-state ${active ? 'live' : ''}">${status}</span></div>
    <div class="mc-rights">目录索引${k.search ? ' · 全文检索' : ''}${k.read ? ' · 读取正文' : ''}${allowed(k).length ? `<div class="mc-writes">${allowed(k).join(' · ')}</div>` : ' · 只读'}</div>
-   <details><summary>${names.length} 个知识库</summary><small>${names.join('、') || '暂无可访问的知识库'}</small></details>
+   <details><summary>${names.length} 个知识库</summary><small>${names.join('、') || '目前没有分配知识库'}</small></details>
    <small>创建于 ${fmt(k.created)}　${k.revoked ? '撤销于 ' + fmt(k.revoked) : '到期 ' + fmt(k.expires)}</small>
-   <div class="mc-row"><small>${k.lastUsed ? '调用 ' + k.uses + ' 次 · 最近 ' + fmt(k.lastUsed) : '尚未调用工具'}</small>
+   <div class="mc-row"><small>${k.lastUsed ? '调用 ' + k.uses + ' 次 · 最近 ' + fmt(k.lastUsed) : '客户端还没使用这把密钥'}</small>
    ${active ? `<div><button data-edit="${k.id}">调整权限</button><button class="danger" data-revoke="${k.id}">撤销</button></div>` : ''}</div>
   </div>`
   }
   async function list() {
-    render('<p>正在读取授权…</p>')
+    render('<p>正在加载客户端列表…</p>')
     try {
       const result = await api('mcp/keys')
       if (!current()) return
@@ -72,12 +72,12 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
         expired = keys.filter((k) => k.status !== 'active')
       render(
         head +
-          `<div class="mc-row mc-list"><h3>访问 Key · ${live.length}</h3>
-    <button id="newMcpKey" class="primary">${icon('plus')}新建 Key</button></div>
+          `<div class="mc-row mc-list"><h3>访问密钥 · ${live.length}</h3>
+    <button id="newMcpKey" class="primary">${icon('plus')}新建密钥</button></div>
     ${
       live.map(card).join('') ||
-      `<div class="mc-start">${icon('shield-check')}<b>尚未授权任何客户端</b>
-    <small>默认只读。也可以仅允许 AI 在它新建的知识库里工作。</small></div>`
+      `<div class="mc-start">${icon('shield-check')}<b>还没有连接 AI 客户端</b>
+    <small>先创建一把密钥，再选择允许它查看的知识库。写入权限需要单独开启。</small></div>`
     }
     ${
       result.activity?.length
@@ -90,8 +90,8 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
         .join('')}</details>`
         : ''
     }
-    ${expired.length ? `<details class="mc-old"><summary>已失效的 Key（${expired.length}）</summary>${expired.map(card).join('')}</details>` : ''}
-    <small class="mc-tip">写入只影响本私库，不同步回语雀，不会公开发布。撤销可阻止后续调用，无法收回客户端已保存的内容。</small>`
+    ${expired.length ? `<details class="mc-old"><summary>已失效的密钥（${expired.length}）</summary>${expired.map(card).join('')}</details>` : ''}
+    <small class="mc-tip">AI 的修改只保存在小麻雀。撤销密钥后，客户端不能再访问笔记，但它之前收到的内容仍可能保留。</small>`
       )
     } catch (e) {
       if (current()) message(e.message)
@@ -100,23 +100,23 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
   function edit(k) {
     render(
       back +
-        `<h3>${k ? '调整权限' : '新建 Key'}</h3><form id="mcForm" autocomplete="off">
-  <div class="mc-fields"><label>客户端名称<input id="mcName" required maxlength="60" placeholder="例如 · 我的 Codex" value="${esc(k?.name)}"></label>
+        `<h3>${k ? '调整权限' : '新建密钥'}</h3><form id="mcForm" autocomplete="off">
+  <div class="mc-fields"><label>客户端名称<input id="mcName" required maxlength="60" placeholder="例如，电脑上的 Codex" value="${esc(k?.name)}"></label>
   ${k ? `<div><b>到期时间</b><small>${fmt(k.expires)}</small></div>` : `<label>有效期<select id="mcDays">${[7, 30, 90, 365].map((n) => `<option value="${n}" ${n === 30 ? 'selected' : ''}>${n} 天</option>`).join('')}</select></label>`}</div>
   <div class="mc-row"><b>授权知识库 <span id="mcCount"></span></b><div><button type="button" class="link" id="mcAll">全选现有库</button><button type="button" id="mcNone">清空</button></div></div>
   <div class="mc-books">${books.map((b) => `<label class="tick"><input type="checkbox" name="book" value="${b.scope}" ${k?.books.includes(b.scope) ? 'checked' : ''}><span>${esc(b.book)}</span><small>${b.n}</small></label>`).join('')}</div>
-  <small>所选库今后新增的文档也可访问。只想让 AI 使用自己的新库？清空选择，再勾选「创建知识库」。</small>
+  <small>以后新增的笔记也会开放给它。若只允许 AI 在新库工作，请清空选择并勾选「创建知识库」。</small>
   <b>读取权限</b>
-  <label class="tick"><input type="checkbox" checked disabled><span>目录索引<small>列库、分页列文档、版本比对及标题和目录搜索</small></span></label>
-  <label class="tick"><input type="checkbox" id="mcSearch" ${k?.search ? 'checked' : ''}><span>全文检索<small>按正文搜索，允许获取命中的原文片段</small></span></label>
-  <label class="tick"><input type="checkbox" id="mcRead" ${k?.read ? 'checked' : ''}><span>读取正文<small>按文档或章节读取原文及大纲，可用于完整内容索引</small></span></label>
+  <label class="tick"><input type="checkbox" checked disabled><span>目录索引<small>查看库名、笔记标题、路径和版本，按标题或路径搜索</small></span></label>
+  <label class="tick"><input type="checkbox" id="mcSearch" ${k?.search ? 'checked' : ''}><span>全文检索<small>在正文中查找关键词，返回包含关键词的原文片段</small></span></label>
+  <label class="tick"><input type="checkbox" id="mcRead" ${k?.read ? 'checked' : ''}><span>读取正文<small>查看整篇笔记、章节或文章大纲</small></span></label>
   <b>写入权限 · 默认关闭</b>
-  <label class="tick"><input type="checkbox" id="mcCreateBook" ${k?.createBook ? 'checked' : ''}><span>创建知识库<small>新建空库，并自动加入这个 Key 的授权范围</small></span></label>
-  <label class="tick"><input type="checkbox" id="mcCreateDoc" ${k?.createDoc ? 'checked' : ''}><span>新建文档<small>在授权库写入新 Markdown 文档，同名同目录不会覆盖</small></span></label>
-  <label class="tick"><input type="checkbox" id="mcEditDoc" ${k?.editDoc ? 'checked' : ''}><span>修改正文<small>须先勾选「读取正文」。允许修改已有内容，可从版本历史恢复</small></span></label>
-  <label class="tick"><input type="checkbox" id="mcOrganize" ${k?.organize ? 'checked' : ''}><span>整理文档<small>改标题、在同库内分目录、读取和设置标签。可在文档「整理」中恢复</small></span></label>
-  <div class="mc-warning">授权内容未经脱敏，全文检索可返回原文片段。写入权限适用于全部已选库，操作直接生效。请只授权可信客户端。</div>
-  <div class="mc-actions"><button type="button" data-back>取消</button><button id="mcSave" class="primary" type="submit">${k ? '保存权限' : '生成 Key'}</button></div>
+  <label class="tick"><input type="checkbox" id="mcCreateBook" ${k?.createBook ? 'checked' : ''}><span>创建知识库<small>允许客户端建库，并自动获得新库的访问权限</small></span></label>
+  <label class="tick"><input type="checkbox" id="mcCreateDoc" ${k?.createDoc ? 'checked' : ''}><span>新建文档<small>在选中的库里写新笔记，遇到同目录下的同名笔记会停止</small></span></label>
+  <label class="tick"><input type="checkbox" id="mcEditDoc" ${k?.editDoc ? 'checked' : ''}><span>修改正文<small>先开启「读取正文」。改动会保留在版本历史中，可以恢复</small></span></label>
+  <label class="tick"><input type="checkbox" id="mcOrganize" ${k?.organize ? 'checked' : ''}><span>整理文档<small>改标题和标签，或在同一库里移动笔记。可在「整理」里还原</small></span></label>
+  <div class="mc-warning">搜索结果可能包含私人原文。写入权限对所有选中的库生效，修改前不会再次询问。请确认你信任这个客户端。</div>
+  <div class="mc-actions"><button type="button" data-back>取消</button><button id="mcSave" class="primary" type="submit">${k ? '保存权限' : '生成密钥'}</button></div>
   </form>`
     )
     const boxes = [...root.querySelectorAll('[name=book]')]
@@ -156,7 +156,7 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
       if (
         allowed(values).length &&
         !confirm(
-          '允许该客户端直接执行「' +
+          '确认允许客户端直接执行「' +
             allowed(values).join('、') +
             '」？\n范围为 ' +
             values.books.length +
@@ -175,19 +175,19 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
         if (!current()) return
         if (k) {
           await list()
-          message('权限已更新，后续请求立即生效。')
+          message('设置已保存。下次访问会使用新权限。')
           return
         }
         if (!btn.isConnected) {
           await list()
-          message('Key 已创建，已离开生成页面。请撤销后重新创建。')
+          message('密钥已生成，但显示页面已关闭。请撤销这把密钥并重新创建。')
           return
         }
-        render(`<div class="mc-ready">${icon('circle-check')}<h3>Key 已生成</h3></div>
-     <p>请现在复制并妥善保管。离开此页后无法再次查看，遗失时请撤销并重新创建。</p>
-     <label>访问 Key<input id="mcOnce" spellcheck="false" type="password" autocomplete="off" readonly></label>
-     <div class="mc-actions"><button id="mcReveal">显示</button><button class="primary" data-copy="key">${icon('copy')}复制 Key</button></div>
-     <small>有效期至 ${fmt(result.expires)}，仅交给可信客户端。</small>${head}
+        render(`<div class="mc-ready">${icon('circle-check')}<h3>密钥已生成</h3></div>
+     <p>密钥只显示一次，请立即保存到密码管理器。如果遗失，请撤销后重新创建。</p>
+     <label>访问密钥<input id="mcOnce" spellcheck="false" type="password" autocomplete="off" readonly></label>
+     <div class="mc-actions"><button id="mcReveal">显示</button><button class="primary" data-copy="key">${icon('copy')}复制密钥</button></div>
+     <small>有效期至 ${fmt(result.expires)}，请只在可信客户端中使用。</small>${head}
      <button class="outline full" data-back>已保存，返回授权列表</button>`)
         $('#mcOnce').value = result.key
         $('#mcReveal').onclick = (e) => {
@@ -213,7 +213,7 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
     if (d.edit) return edit(keys.find((k) => k.id === d.edit))
     if (d.revoke) {
       const k = keys.find((k) => k.id === d.revoke)
-      if (!confirm('撤销「' + k.name + '」的 Key？后续请求将立即失效，此操作不能撤回。')) return
+      if (!confirm('撤销「' + k.name + '」的密钥？客户端会立刻失去访问权限，撤销后无法恢复。')) return
       btn.disabled = true
       try {
         await api('mcp/keys/' + k.id + '/revoke', { revision: k.revision })
@@ -230,7 +230,7 @@ bearer_token_env_var = "XMQ_MCP_KEY"`
         )
         btn.textContent = '已复制'
       } catch {
-        message('浏览器未允许复制，请选中后手动复制。')
+        message('自动复制失败，请选中文字手动复制。')
       }
     }
   }

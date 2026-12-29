@@ -16,7 +16,7 @@ const docRe = /\.(md|markdown|mdown|txt|html?|docx|lake|pdf)$/i
 function clean(p) {
   const s = normalize(p.replaceAll('\\', '/')).normalize('NFC')
   if (s === '..' || s.startsWith('../') || s.startsWith('/') || s.includes('\0') || s.length > 1600)
-    throw new InputError('无效的文件夹路径')
+    throw new InputError('无法识别文件夹路径，请检查目录名称')
   return s
 }
 const plainName = (p) => basename(p, extname(p))
@@ -42,9 +42,9 @@ async function unpack(f, tmp, check) {
   let size = 0
   async function take(name, stream) {
     check()
-    if (files.size >= 30000) throw new InputError('包内文件超过 30000 个，请拆分导入')
+    if (files.size >= 30000) throw new InputError('每个压缩包最多包含 30000 个文件，请拆分后上传')
     const key = clean(name)
-    if (files.has(key)) throw new InputError('包内含有重复的文件路径，请检查压缩包')
+    if (files.has(key)) throw new InputError('压缩包中有同路径的文件，请去重后重新打包')
     const file = path.join(tmp, randomUUID())
     const w = fs.createWriteStream(file, { flags: 'wx', mode: 0o600 })
     let n = 0
@@ -55,7 +55,7 @@ async function unpack(f, tmp, check) {
           check()
           n += buf.length
           size += buf.length
-          if (n > 300 * MB || size > 2048 * MB) throw new InputError('解包后文件过大，请按知识库拆分')
+          if (n > 300 * MB || size > 2048 * MB) throw new InputError('解压后的内容超出限制，请分成多个压缩包')
           yield buf
         }
       },
@@ -72,7 +72,7 @@ async function unpack(f, tmp, check) {
     try {
       for await (const entry of zip.eachEntry()) {
         if (entry.fileName.endsWith('/')) continue
-        if (entry.isEncrypted()) throw new InputError('请上传未加密的导出包')
+        if (entry.isEncrypted()) throw new InputError('压缩包有密码，请去掉密码再上传')
         await take(zipName(entry), await zip.openReadStreamPromise(entry))
       }
     } finally {
@@ -141,7 +141,9 @@ export async function uploadFiles(s, files, opts, job) {
           : docRe.test(n) && !ignored(n) && !/(?:^|\/)[^/]+\.assets\//i.test(n)
       )
       if (!docs.length)
-        throw new InputError('未找到可读文档，请上传语雀知识库包或 Markdown、HTML、TXT、Word、PDF 文件')
+        throw new InputError(
+          '未发现可导入的笔记。请检查包内是否有知识库文档、Markdown、HTML、TXT、DOCX 或 PDF 文件'
+        )
       job.total(docs.length)
       const index = lake ? new Map() : exportIndex(items, docs, name, defaultBook, opts.book, job.check)
       const urlFor = (n) =>
@@ -153,7 +155,8 @@ export async function uploadFiles(s, files, opts, job) {
         try {
           const file = items.get(n),
             ext = extname(n).toLowerCase()
-          if (fs.statSync(file).size > (ext === '.pdf' ? 150 : 45) * MB) throw new InputError('文档过大')
+          if (fs.statSync(file).size > (ext === '.pdf' ? 150 : 45) * MB)
+            throw new InputError('文件超过大小限制，请拆分文档')
           const spec = index.get(n),
             book = spec?.book || defaultBook
           const bytes = fs.readFileSync(file)
@@ -176,7 +179,7 @@ export async function uploadFiles(s, files, opts, job) {
               body: '<p><a href="/library/api/media/' + a.id + '">下载 PDF 原件</a></p>',
               plain: 'PDF 附件',
               source: '',
-              attention: 'PDF 以原件保存，点击下载查看',
+              attention: '已保存 PDF 文件，请下载后阅读',
             }
             d = {}
           } else if (ext === '.lake') {
@@ -196,7 +199,7 @@ export async function uploadFiles(s, files, opts, job) {
             ? 'lake:' + hash(String(meta?.book?.id || book) + '/' + (d.id || slug))
             : spec.external
           if (spec?.info && seen.has(external)) {
-            job.warn('导出包内的文档 ID 重复，已跳过第二份，请核对 ' + n)
+            job.warn('同一文档 ID 出现多次，已跳过重复文件，请检查 ' + n)
             job.skip()
             continue
           }
@@ -260,11 +263,12 @@ export async function uploadFiles(s, files, opts, job) {
         if (expected > found)
           job.warn('目录列有 ' + expected + ' 篇，已识别 ' + found + ' 篇，请核对原始导出包。')
       }
-      if (!found) job.warn('未识别到可阅读的文档，请检查导出格式。')
+      if (!found) job.warn('没有读到笔记内容，请检查导出格式。')
       const unused = [...items.keys()].filter(
         (n) => !usedAssets.has(n) && !ignored(n) && !(lake ? /\.json$/i.test(n) : index.has(n))
       )
-      if (unused.length) job.warn('包内另有 ' + unused.length + ' 个未引用或不支持的文件，请保留原始导出包。')
+      if (unused.length)
+        job.warn('包内另有 ' + unused.length + ' 个未被引用或无法导入的文件，建议另存原始压缩包。')
     } catch (e) {
       job.fail(f.name, e)
     } finally {

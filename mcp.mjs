@@ -38,13 +38,15 @@ const revision = z.strictObject({ revision: positive })
 
 function validate(schema, input, db) {
   const result = schema.safeParse(input)
-  if (!result.success) throw new InputError('请检查 Key 名称、授权范围及有效期。')
+  if (!result.success) throw new InputError('请检查客户端名称、允许访问的知识库和密钥有效期。')
   const data = result.data
   if (data.books) {
-    if (!data.books.length && !data.createBook) throw new InputError('请至少选一个库，或允许新建知识库。')
-    if (data.editDoc && !data.read) throw new InputError('修改已有文档须同时授权读取正文。')
+    if (!data.books.length && !data.createBook)
+      throw new InputError('请选择至少一个知识库，或开启「创建知识库」。')
+    if (data.editDoc && !data.read) throw new InputError('要修改已有笔记，请先开启「读取正文」。')
     const allowed = new Set(books(db).map((b) => b.scope))
-    if (data.books.some((b) => !allowed.has(b))) throw new InputError('知识库列表已变化，请重新打开设置。')
+    if (data.books.some((b) => !allowed.has(b)))
+      throw new InputError('知识库列表刚刚更新，请重新进入「AI 接入」。')
     data.books = [...new Set(data.books)]
   }
   return data
@@ -109,7 +111,9 @@ export function installKeyAdmin(api, { db }) {
     res.status(201).json({ id, key, expires })
   })
   const changed = (res, r) =>
-    r.changes ? res.json({ ok: true }) : res.status(409).json({ error: '授权已更新或失效，请刷新设置。' })
+    r.changes
+      ? res.json({ ok: true })
+      : res.status(409).json({ error: '密钥的权限或状态已改变，请重新打开设置。' })
   api.post('/mcp/keys/:id/edit', (req, res) => {
     const g = validate(grantSchema.extend(revision.shape), req.body, db)
     changed(
@@ -249,13 +253,17 @@ function makeServer(s, work, grant) {
       WHERE id=? AND revision=? AND revoked IS NULL AND expires>?`
             )
             .run(Date.now(), grant.id, grant.revision, Date.now())
-          if (!current.changes) return failure('授权已变更，请重新连接。')
+          if (!current.changes) return failure('权限已调整，请断开客户端后再连接。')
           const result = await run(args)
-          if (!result) return failure('未找到可访问的内容，或版本已变更。')
+          if (!result) return failure('当前内容不可访问或已有新版本，请重新获取列表。')
           return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
         } catch (e) {
           return failure(
-            e instanceof InputError ? e.message : write ? '本次写入未完成。' : '本次读取未完成。'
+            e instanceof InputError
+              ? e.message
+              : write
+                ? '未能保存，请检查笔记和写入权限。'
+                : '无法读取笔记，请确认授权范围。'
           )
         }
       }
@@ -405,13 +413,13 @@ export function installMcp(app, s, origin, work) {
     windowMs: 60000,
     limit: 60,
     skip: (req) => !!req.auth,
-    message: { error: '请求过多，请稍后重试。' },
+    message: { error: '请求太频繁，请稍等再试。' },
   })
   const byKey = rateLimit({
     windowMs: 60000,
     limit: 120,
     keyGenerator: (req) => req.auth.clientId,
-    message: { error: '请求过多，请稍后重试。' },
+    message: { error: '请求太频繁，请稍等再试。' },
   })
   const host = new URL(origin).host
   app.all(
@@ -439,7 +447,7 @@ export function installMcp(app, s, origin, work) {
         return res
           .set('WWW-Authenticate', 'Bearer realm="xiaomaque"')
           .status(401)
-          .json({ error: '请提供有效的 MCP Key。' })
+          .json({ error: '请检查 AI 接入密钥是否有效。' })
       if (req.method !== 'POST') return res.set('Allow', 'POST').sendStatus(405)
       if (!req.is('application/json')) return res.sendStatus(415)
       next()

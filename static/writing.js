@@ -3,7 +3,7 @@ let editorReady
 function loadEditor() {
   return (editorReady ??= import('./vendor/editor.js').catch(() => {
     editorReady = undefined
-    throw new Error('本地编辑组件加载失败，请刷新重试。')
+    throw new Error('编辑器未能启动，请刷新页面后重新打开。')
   }))
 }
 const scripts = new Map()
@@ -17,7 +17,7 @@ function localScript(name) {
         node.onload = ok
         node.onerror = () => {
           scripts.delete(name)
-          fail(new Error('本地编辑组件加载失败，请刷新重试。'))
+          fail(new Error('编辑器未能启动，请刷新页面后重新打开。'))
         }
         document.head.append(node)
       })
@@ -153,17 +153,17 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     targets = all.map((el) => (el.hidden ? reader.querySelector('article>h1') : el))
     const minimum = entries.length ? Math.min(...entries.map((e) => Number(e.tagName[1]))) : 1
     let depth = 0
-    toc.innerHTML = `<div class="toc-title"><b>本文目录</b><button title="收起本文目录" aria-label="收起本文目录" id="hideOutline">${icon('x')}</button></div>
-   ${hints.length ? `<div class="toc-modes"><button data-toc="heading" aria-pressed="${!auxiliary}">标题</button><button data-toc="aux" aria-pressed="${auxiliary}" title="同时显示紧邻列表、表格或代码的短段落">辅助定位</button></div>` : ''}
+    toc.innerHTML = `<div class="toc-title"><b>本文目录</b><button title="隐藏章节列表" aria-label="收起本文目录" id="hideOutline">${icon('x')}</button></div>
+   ${hints.length ? `<div class="toc-modes"><button data-toc="heading" aria-pressed="${!auxiliary}">标题</button><button data-toc="aux" aria-pressed="${auxiliary}" title="把列表、表格和代码前的短句也列入目录">辅助定位</button></div>` : ''}
    <div class="toc-links">${
      all
        .map((el, i) => {
          const hint = el.tagName === 'P'
          if (!hint) depth = Number(el.tagName[1]) - minimum
-         const label = el.textContent.trim() || '无文字标题'
+         const label = el.textContent.trim() || '空标题'
          return `<button type="button" data-heading="${i}" class="indent-${Math.min(5, hint && entries.length ? depth + 1 : depth)}${hint ? ' auxiliary' : ''}" title="${esc(label)}">${esc(label)}</button>`
        })
-       .join('') || '<p>暂无标题。编辑时将段落设为标题，即可在这里定位。</p>'
+       .join('') || '<p>这篇笔记还没有小节。在编辑器里把一行文字设为标题，目录就会出现在这里。</p>'
    }</div>`
     $('#hideOutline').onclick = () => setToc(false, true)
     toc.onclick = (e) => {
@@ -189,10 +189,10 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
   }
   function controls(d) {
     return `<div class="read-actions">
-   ${d.source ? `<button id="historyNote" title="版本历史" aria-label="版本历史">${icon('history')}</button>` : ''}
-   ${d.editable ? `<button id="writeNote" title="编辑 Markdown">${icon('pencil')}编辑</button>` : ''}
-   <button id="exportNote" title="导出本篇">${icon('download')}导出</button>
-   <button id="showOutline" title="本文目录" aria-label="本文目录" aria-controls="pageToc">${icon('list-tree')}</button></div>`
+   ${d.source ? `<button id="historyNote" title="对比或恢复以前的版本" aria-label="版本历史">${icon('history')}</button>` : ''}
+   ${d.editable ? `<button id="writeNote" title="用 Markdown 修改这篇笔记">${icon('pencil')}编辑</button>` : ''}
+   <button id="exportNote" title="下载笔记或打印为 PDF">${icon('download')}导出</button>
+   <button id="showOutline" title="查看文章各节标题" aria-label="本文目录" aria-controls="pageToc">${icon('list-tree')}</button></div>`
   }
   function attach(d) {
     current = d
@@ -218,12 +218,12 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     <h3>${esc(d.title)}</h3>
     ${
       d.source
-        ? `<a class="download-row" href="${base}md" download>${icon('file-code')}<span>Markdown 源码<small>保留当前已保存版本的原始引用</small></span></a>
-    <a class="download-row" href="${base}zip" download>${icon('file-archive')}<span>Markdown 与资源 ZIP<small>打包本篇引用的本地图片和附件，保留相对路径</small></span></a>`
+        ? `<a class="download-row" href="${base}md" download>${icon('file-code')}<span>Markdown 源码<small>下载上次保存的文字，保留文中的链接</small></span></a>
+    <a class="download-row" href="${base}zip" download>${icon('file-archive')}<span>Markdown 与资源 ZIP<small>正文、已保存的图片和附件一起下载，文件位置保持不变</small></span></a>`
         : ''
     }
-    <button id="printPage" class="download-row">${icon('printer')}<span>打印 / 存为 PDF<small>打印当前正文，附件不随 PDF 嵌入</small></span></button>
-    <p class="hint">只导出当前笔记，不含整理备注和历史版本。外部链接按原样保留，不下载外部资源。打印时可关闭浏览器的页眉和页脚。</p>
+    <button id="printPage" class="download-row">${icon('printer')}<span>打印 / 存为 PDF<small>打开浏览器打印窗口，PDF 中不包含附件文件</small></span></button>
+    <p class="hint">下载内容不含备注和历史版本。外部链接仍指向原网站。打印时可以在浏览器里隐藏页眉和页脚。</p>
     <p class="error" role="alert"></p>`
       exports.querySelector('.modalhead button').onclick = () => exports.close()
       $('#printPage').onclick = async (e) => {
@@ -262,7 +262,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       )
     } catch {
       paper.replaceChildren()
-      throw new Error('部分图片未加载完成，请稍后重试。')
+      throw new Error('还有图片没有显示，请等图片加载完再打印。')
     }
     if (!exports.open) {
       paper.replaceChildren()
@@ -278,13 +278,13 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     if (run !== task) return
     if (data.version !== d.version) {
       await afterSave(d.id)
-      toast('有新版本，已刷新笔记，请重新打开历史。')
+      toast('笔记刚刚更新了，请再打开一次「版本历史」。')
       return
     }
     const labels = {
       latest: '当前来源',
       manual: '手动保存',
-      mcp: 'MCP 保存',
+      mcp: 'AI 保存',
       restore: '历史恢复',
       source: '先前来源',
     }
@@ -301,7 +301,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
    <button class="outline" id="diffMode">查看此版源码</button></div>
    <small id="compareHint"></small><pre id="difference"></pre>
    <div class="error" role="alert"></div>
-   <div class="restore-row"><small>恢复会另存为新版本，保留已有记录。</small><button id="restore" class="primary">恢复此版</button></div>`
+   <div class="restore-row"><small>恢复后会新增一个版本，之前的记录仍可查看。</small><button id="restore" class="primary">恢复此版</button></div>`
     versions.showModal()
     versions.querySelector('.modalhead button').onclick = () => versions.close()
     const picker = $('#selectVersion'),
@@ -314,7 +314,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       const k = ++request
       restore.disabled = true
       $('#diffMode').disabled = true
-      result.textContent = '正在读取…'
+      result.textContent = '正在打开所选版本…'
       const chosen = picker.value
       try {
         const { source } = await api('notes/' + d.id + '/history/' + chosen)
@@ -327,18 +327,18 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
         $('#diffMode').disabled = false
         $('#diffMode').textContent = mode === 'diff' ? '查看此版源码' : '与当前版本对比'
         $('#compareHint').textContent =
-          mode === 'diff' ? '− 对照版本的内容　+ 当前阅读版本的内容' : '对照版本 · Markdown 源码'
+          mode === 'diff' ? '− 仅在所选版本中　+ 仅在当前版本中' : '对照版本 · Markdown 源码'
         if (mode === 'source') {
           result.textContent = source
           return
         }
         if (source === d.source) {
-          result.textContent = '两版源码相同。'
+          result.textContent = '这两个版本的内容完全一致。'
           return
         }
         const parts = window.Diff.diffLines(source, d.source, { timeout: 450, maxEditLength: 3000 })
         if (!parts) {
-          result.textContent = '差异过多，请切换到源码查看。'
+          result.textContent = '改动太多，无法逐行显示。请点「查看此版源码」。'
           return
         }
         const frag = document.createDocumentFragment()
@@ -361,13 +361,14 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       draw()
     }
     restore.onclick = async () => {
-      if (sample === undefined || !confirm('将所选版本恢复为当前正文？原内容仍可从版本历史找回。')) return
+      if (sample === undefined || !confirm('用这个版本作为正文吗？之后仍可从「版本历史」找回现在的内容。'))
+        return
       restore.disabled = picker.disabled = true
       try {
         const result = await api('notes/' + d.id + '/restore', { target: picker.value, version: d.version })
         versions.close()
         await afterSave(d.id)
-        toast(result.changed ? '已恢复并保存新版本' : '内容一致，无需恢复')
+        toast(result.changed ? '已将所选内容另存为新版' : '内容相同，未新增版本')
       } catch (e) {
         if (versions.open) versions.querySelector('.error').textContent = e.message
         else onError(e)
@@ -425,7 +426,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
   }
   function cancel() {
     if (saving) return
-    if (!dirty() || confirm('还有未保存的修改，确定放弃并离开？')) finishEditor()
+    if (!dirty() || confirm('退出会丢失刚才的修改。放弃修改吗？')) finishEditor()
   }
   editor.oncancel = (e) => {
     e.preventDefault()
@@ -448,7 +449,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     cm.flush()
     if (!dirty()) {
       finishEditor()
-      toast('内容未改动')
+      toast('与已保存的版本相同')
       return
     }
     const d = editing,
@@ -457,26 +458,26 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     showError('')
     cm.setLocked(true)
     $('#saveNote').disabled = true
-    $('#saveNote').textContent = '保存中…'
+    $('#saveNote').textContent = '正在保存…'
     try {
       const send = (confirmRemoved) =>
         api('notes/' + d.id + '/write', { source, version: d.version, confirmRemoved })
       let result = await send(false)
       if (result.removed) {
-        if (!confirm('有 ' + result.removed + ' 个已有资源不再被当前正文引用。要保留原版并继续保存修改吗？'))
+        if (!confirm('有 ' + result.removed + ' 个图片或附件链接已移除。继续保存并把旧版留在历史记录里吗？'))
           return
         result = await send(true)
       }
       if (!editor.open || editing !== d) return
       finishEditor()
-      toast(result.changed ? '已保存新版本' : '内容未改动')
+      toast(result.changed ? '修改已保存' : '与已保存的版本相同')
       await afterSave(d.id)
     } catch (e) {
       if (!editor.open) {
         onError(e)
         return
       }
-      showError(e.message || '保存失败，请保留草稿。')
+      showError(e.message || '没能保存这次修改，请先下载草稿。')
       $('#saveDraft').hidden = false
     } finally {
       if (cm && editing === d) {
@@ -492,7 +493,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     const changes = cm.historySize()
     editor.querySelector('[data-command="undo"]').disabled = !changes.undo
     editor.querySelector('[data-command="redo"]').disabled = !changes.redo
-    $('#writeStatus').textContent = dirty() ? '尚未保存' : '未改动'
+    $('#writeStatus').textContent = dirty() ? '有修改待保存' : '未改动'
     $('#writeCount').textContent = cm.lineCount() + ' 行 · ' + cm.length() + ' 字符'
   }
   async function preview() {
@@ -511,7 +512,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       const warn = p.querySelector('.warn')
       warn.textContent = [
         result.attention,
-        result.removed ? '有 ' + result.removed + ' 个原有资源不再引用。' : '',
+        result.removed ? '有 ' + result.removed + ' 个图片或附件链接已从文中移除。' : '',
       ]
         .filter(Boolean)
         .join(' ')
@@ -546,15 +547,15 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     const options = ['正文', '一级标题', '二级标题', '三级标题', '四级标题', '五级标题', '六级标题']
     editor.innerHTML = `<div class="writer-wrap">
    <div class="writeTitle"><div><b>${esc(d.title)}</b><small>Markdown · <span id="writeStatus">正在打开</span></small></div>
-   <button id="cancelNote">取消</button><button class="primary" id="saveNote" title="保存（Ctrl + S）" disabled>保存</button></div>
+   <button id="cancelNote">取消</button><button class="primary" id="saveNote" title="保存这次修改（Ctrl + S 或 ⌘ + S）" disabled>保存</button></div>
    <div class="writeBar"><div id="formatting" role="toolbar" aria-label="格式工具">
-   <select id="headingLevel" aria-label="设置段落标题" title="设置段落标题"><option disabled selected value="">段落样式</option>${options.map((x, i) => `<option value="h${i}">${x}</option>`).join('')}</select>
+   <select id="headingLevel" aria-label="设置段落标题" title="选择正文或标题级别"><option disabled selected value="">段落样式</option>${options.map((x, i) => `<option value="h${i}">${x}</option>`).join('')}</select>
    ${commands.map(([i, t, k]) => `<button data-command="${k}" aria-label="${t}" title="${t}">${icon(i)}<span>${t}</span></button>`).join('')}</div>
    <div class="views"><button data-view="live">即时</button><button data-view="write">源码</button><button data-view="split">分栏</button><button data-view="preview">预览</button></div></div>
    <div id="writeError" hidden role="alert"></div>
    <div class="editorArea"><div id="markdownEditor"></div>
     <div id="renderDraft"><b>预览</b><div class="warn" hidden></div><div class="prose"></div></div></div>
-   <footer><span id="writeCount"></span><span class="block-tip">拖左侧手柄移动整块 · 拖表格边线调整宽高</span><button id="saveDraft" hidden>下载草稿</button><span>保存为私库版本 · 不回写语雀</span></footer>
+   <footer><span id="writeCount"></span><span class="block-tip">拖动左侧圆点换位置，拖动表格边线改尺寸</span><button id="saveDraft" hidden>下载草稿</button><span>修改只保存到小麻雀</span></footer>
    </div>`
     $('#cancelNote').onclick = cancel
     $('#saveNote').onclick = save

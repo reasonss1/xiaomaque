@@ -17,16 +17,16 @@
       <div class="login-wrap">
         <section class="scene">
           <img src="bird.svg" alt="" />
-          <h2>读过，记下，再整理。</h2>
-          <p>把散落的笔记收在一处。</p>
+          <h2>你的个人笔记库</h2>
+          <p>导入以前的文章，也能继续写新内容。</p>
         </section>
         <form id="auth" method="post">
           <div class="brand">
             <img src="mark.svg" alt="" />
             小麻雀
           </div>
-          <h1>欢迎回来</h1>
-          <p>输入后台密码，查看你的私人笔记。</p>
+          <h1>登录小麻雀</h1>
+          <p>使用初始化时生成的密码或你后来设置的密码。</p>
           <label for="pass">访问密码</label>
           <div class="passfield">
             <i data-icon="key-round"></i>
@@ -36,9 +36,9 @@
               autocomplete="current-password"
               type="password"
               required
-              placeholder="请输入密码"
+              placeholder="填写笔记库密码"
             />
-            <button type="button" id="see" title="显示密码"><i data-icon="eye"></i></button>
+            <button type="button" id="see" title="查看输入的密码"><i data-icon="eye"></i></button>
           </div>
           <div class="error" role="alert" id="loginError"></div>
           <button class="primary" type="submit">
@@ -47,7 +47,7 @@
           </button>
           <small>
             <i data-icon="lock-keyhole"></i>
-            私人笔记库 · 仅登录后可见
+            笔记保存在你部署小麻雀的设备上
           </small>
         </form>
       </div>
@@ -79,16 +79,16 @@
               <b>我的空间</b>
               <small>私人笔记库</small>
             </div>
-            <button data-open="account" title="设置 · 密码与 MCP 授权" aria-label="设置">
+            <button data-open="account" title="设置 · 密码与 AI 接入" aria-label="设置">
               <i data-icon="settings"></i>
             </button>
-            <button id="logout" title="退出登录"><i data-icon="log-out"></i></button>
+            <button id="logout" title="退出当前账号"><i data-icon="log-out"></i></button>
           </div>
         </div>
       </aside>
       <div id="desk">
         <header>
-          <button id="menu" title="打开目录"><i data-icon="menu"></i></button>
+          <button id="menu" title="展开知识库侧栏"><i data-icon="menu"></i></button>
           <b id="crumb">全部笔记</b>
           <span class="security">
             <i data-icon="lock-keyhole"></i>
@@ -96,7 +96,7 @@
           </span>
           <label class="search">
             <i data-icon="search"></i>
-            <input type="search" id="search" placeholder="搜索标题、正文、标签" aria-label="全文搜索" />
+            <input type="search" id="search" placeholder="搜索笔记" aria-label="全文搜索" />
             <kbd>/</kbd>
           </label>
         </header>
@@ -105,8 +105,10 @@
           <section id="welcome" hidden>
             <div class="first">
               <img src="bird.svg" alt="" />
-              <h1>导入你的语雀笔记</h1>
-              <p>先从一个知识库开始。原文保存在这里，选入「待整理」也不会发布到网站。</p>
+              <h1>先导入一篇笔记</h1>
+              <p>
+                试试一个 Markdown 文件，或直接上传整个知识库的压缩包。导入的内容只有你和你授权的客户端能访问。
+              </p>
               <div>
                 <button class="primary" data-open="import">
                   <i data-icon="folder-up"></i>
@@ -119,11 +121,11 @@
               </div>
             </div>
             <div class="guide">
-              <b>没有 Token 怎么导入？</b>
+              <b>怎样导入 Yuque Exporter 的文件？</b>
               <ol>
-                <li>在语雀电脑端打开个人知识库，到「设置」里找「导出」。</li>
-                <li>若可以导出知识库，保留原始 .lakebook 或含 Markdown 的 ZIP，无需解压。</li>
-                <li>一次选中多个导出文件。若只能逐篇导出，也可以批量选择文档。</li>
+                <li>导出 Markdown 时，勾选下载图片。</li>
+                <li>将 yuque_export 文件夹和里面的图片一起压缩为 ZIP。</li>
+                <li>上传 ZIP，留空「归入知识库」，即可按原文件夹分库。</li>
               </ol>
             </div>
           </section>

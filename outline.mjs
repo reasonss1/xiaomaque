@@ -15,12 +15,12 @@ function must(ok, reason) {
 }
 
 function parseOutline(buffer) {
-  must(buffer?.length > 0 && buffer.length <= 2097152, '目录索引须为非空的 UTF-8 JSON，最大 2 MiB。')
+  must(buffer?.length > 0 && buffer.length <= 2097152, '请上传非空的 UTF-8 JSON 目录文件，大小不超过 2 MiB。')
   let raw
   try {
     raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer))
   } catch {
-    throw new InputError('目录索引不是有效的 UTF-8 JSON。')
+    throw new InputError('无法解析目录，请检查 JSON 格式和 UTF-8 编码。')
   }
   must(
     exact(raw, ['format', 'nodes']) &&
@@ -28,7 +28,7 @@ function parseOutline(buffer) {
       Array.isArray(raw.nodes) &&
       raw.nodes.length > 0 &&
       raw.nodes.length <= 10000,
-    '请使用 yuque-tree-v1 完整目录快照，最多 10000 个节点。'
+    '目录必须是完整的 yuque-tree-v1 文件，节点不能超过 10000 个。'
   )
   const nodes = new Map(),
     docs = new Set()
@@ -45,12 +45,12 @@ function parseOutline(buffer) {
         Number.isSafeInteger(r.order) &&
         r.order >= 0 &&
         ((r.type === 'TITLE' && r.doc_id === null) || (r.type === 'DOC' && id(r.doc_id))),
-      '目录节点字段、编号或类型无效。'
+      '请检查目录项的字段、编号和类型。'
     )
-    must(!nodes.has(r.node_id), '目录节点 ID 重复。')
+    must(!nodes.has(r.node_id), '多个目录项使用了相同的编号。')
     let external = null
     if (r.type === 'DOC') {
-      must(!docs.has(r.doc_id), '目录中同一文档出现多次。')
+      must(!docs.has(r.doc_id), '目录里有重复文档，请只保留一项。')
       docs.add(r.doc_id)
       external = 'file:' + hash('yuque-exporter\0doc\0' + r.doc_id)
     }
@@ -67,11 +67,11 @@ function parseOutline(buffer) {
     const seen = new Set([row.key])
     let current = row
     while (current.parent !== null) {
-      must(!seen.has(current.parent), '目录中存在循环引用。')
+      must(!seen.has(current.parent), '目录层级形成了循环，请检查上下级关系。')
       seen.add(current.parent)
-      must(seen.size <= 64, '索引层级超过 64 层。')
+      must(seen.size <= 64, '目录最多支持 64 层。')
       current = nodes.get(current.parent)
-      must(current && current.repo === row.repo, '索引存在缺失的父节点或跨知识库引用。')
+      must(current && current.repo === row.repo, '找不到上级目录，或上级目录属于其他知识库。')
     }
   }
   return [...nodes.values()]
@@ -107,8 +107,8 @@ function resolve(s, nodes, strict) {
     matches.set(r.key, d.id)
   }
   if (strict) {
-    must(!unsafe.size, '索引的知识库与已入库文档归属冲突，原目录未改动。')
-    must(matches.size, '没有匹配到已有笔记，请核对 doc_id。')
+    must(!unsafe.size, '笔记所属的知识库与索引不一致，已保留原目录。')
+    must(matches.size, '目录与现有笔记都没有匹配，请检查 doc_id。')
   }
   const outlines = new Map(),
     trails = new Map(),
@@ -231,7 +231,7 @@ export function installOutline(s, buffer) {
   return stats
 }
 export function treeForBook(s, book) {
-  must(typeof book === 'string' && book.length > 0 && book.length <= 512, '请先选择知识库。')
+  must(typeof book === 'string' && book.length > 0 && book.length <= 512, '请指定要打开的知识库。')
   const rows = s.db
     .prepare('SELECT id,title,folder,flag,attention FROM library_docs WHERE book=? ORDER BY id')
     .all(book)

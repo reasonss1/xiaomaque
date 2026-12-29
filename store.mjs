@@ -9,7 +9,7 @@ export const iso = () => new Date().toISOString()
 export class InputError extends Error {}
 export const checkSpace = (dir) => {
   const s = statfsSync(dir)
-  if (s.bavail * s.bsize < 2 * 1024 ** 3) throw new InputError('服务器空间不足，已暂停导入。')
+  if (s.bavail * s.bsize < 2 * 1024 ** 3) throw new InputError('可用磁盘空间不足，请腾出空间后继续导入。')
 }
 export function store(dir, key) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -87,10 +87,13 @@ export function store(dir, key) {
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(external) DO UPDATE SET origin=excluded.origin,book=excluded.book,folder=excluded.folder,title=excluded.title,body=excluded.body,
       plain=excluded.plain,source=excluded.source,tags=excluded.tags,kind=excluded.kind,url=excluded.url,revision=excluded.revision,modified=excluded.modified,imported=excluded.imported,attention=excluded.attention`)
   function save(d) {
-    if (!d.plain.trim() && !d.body.trim()) d.attention = d.attention || '语雀未返回可阅读的正文，请查看原件。'
+    if (!d.plain.trim() && !d.body.trim()) d.attention = d.attention || '没有收到笔记正文，请到语雀查看原文。'
     const prev = last.get(d.external)
     if (prev && !d.body.trim() && !d.plain.trim()) {
-      db.prepare('UPDATE docs SET attention=? WHERE id=?').run('本次没有读到正文，已保留上次内容。', prev.id)
+      db.prepare('UPDATE docs SET attention=? WHERE id=?').run(
+        '未读取到新正文，仍显示上次保存的内容。',
+        prev.id
+      )
       return 'kept'
     }
     upsert.run(
@@ -191,6 +194,11 @@ export function store(dir, key) {
       .map((x) => JSON.parse(x.state))
   for (const j of history())
     if (j.running)
-      job({ ...j, running: false, ended: iso(), status: '服务已重启，已保存的内容不受影响。请重新同步。' })
+      job({
+        ...j,
+        running: false,
+        ended: iso(),
+        status: '服务重启中断了任务。已保存的笔记仍在，请重新发起同步。',
+      })
   return { db, dir, put, get, del, job, history, save, unchanged, stats, list, credentials, asset }
 }

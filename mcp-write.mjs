@@ -31,22 +31,22 @@ const markdown = z
   .min(1)
   .refine((v) => v.isWellFormed() && !!v.trim())
 const tagString = (a) => [...new Set(a)].join(' · ')
-const stale = '授权或文档版本已变化。请重新读取，未写入。'
+const stale = '权限或版本已改变。此次修改未保存，请重新读取笔记。'
 
 // No filesystem access or network fetches from submitted Markdown. Reuse the
 // web editor's rendering and its map of this document's original attachments.
 async function renderChange(s, prior, text) {
   requireThat(
     text.trim() && text.isWellFormed() && Buffer.byteLength(text) <= 4194304,
-    '正文须为非空文本，合并后不能超过 4 MiB。'
+    '请填写正文，修改后的内容需控制在 4 MiB 以内。'
   )
   requireThat(
     (text.match(/\x00/g) || []).length === ((prior?.source || '').match(/\x00/g) || []).length,
-    '请保留原文中的特殊字符。'
+    '原文包含特殊字符，请保留这些字符再提交。'
   )
   const change = await draft(s, prior || { editable: true, body: '', source: '', origin: 'MCP 新建' }, text)
-  requireThat(!change.removed, '此次修改会丢失原有附件或图片，请保留引用。')
-  requireThat(change.source === text, '源码无法完整保存，请检查格式。')
+  requireThat(!change.removed, '原有的图片或附件链接被移除，请保留链接后再保存。')
+  requireThat(change.source === text, '无法完整保存正文，请检查 Markdown 格式。')
   return change
 }
 export function registerChanges({ s, work, grant, selected, scope, bookId, info, tool }) {
@@ -64,7 +64,7 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
     return d
   }
   function commit(run) {
-    requireThat(!work.busy(), '正在导入，请稍后再写入。')
+    requireThat(!work.busy(), '请等导入任务结束后再修改笔记。')
     checkSpace(s.dir)
     db.exec('BEGIN IMMEDIATE')
     try {
@@ -98,7 +98,7 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
       !db
         .prepare('SELECT 1 FROM library_docs WHERE book=? AND folder=? AND title=? AND id<>?')
         .get(book, folder, name, except),
-      '目标目录已有同名文档，请换个名称。'
+      '这个文件夹里已有同名笔记，请使用其他标题。'
     )
   }
   if (grant.createBook)
@@ -115,7 +115,7 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
             list.length < 500 &&
               !list.includes(book_id) &&
               !db.prepare('SELECT 1 FROM library_books WHERE book=?').get(name),
-            '库名不可用或授权数量已达上限。'
+            '无法新建知识库，请检查库名和已授权的库数量。'
           )
           db.prepare('INSERT INTO local_books(book,created) VALUES(?,?)').run(name, iso())
           db.prepare('UPDATE mcp_grants SET books=?,revision=revision+1 WHERE id=?').run(
@@ -140,7 +140,7 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
       },
       async (a) => {
         const book = books.get(a.book_id)
-        requireThat(book, '未找到可写的知识库。')
+        requireThat(book, '请指定允许写入的知识库。')
         const folder = (a.folders || []).join(' / ')
         const rendered = await renderChange(s, null, a.markdown)
         return commit(() => {
@@ -175,15 +175,18 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
       async (a) => {
         const before = current(a)
         const d = visibleNote(s, before.id)
-        requireThat(d.editable, '这篇文档不支持正文编辑。')
-        requireThat((a.mode === 'replace_text') === !!a.old_text, '仅 replace_text 模式须提供 old_text。')
+        requireThat(d.editable, '此笔记的正文无法修改。')
+        requireThat(
+          (a.mode === 'replace_text') === !!a.old_text,
+          '使用 replace_text 时请填写 old_text，其他模式请省略该字段。'
+        )
         let next = a.markdown
         if (a.mode === 'append') next = d.source + a.markdown
         if (a.mode === 'replace_text') {
           const at = d.source.indexOf(a.old_text)
           requireThat(
             at >= 0 && at === d.source.lastIndexOf(a.old_text),
-            '原文片段不存在或有多个匹配，请提供唯一的原文片段。'
+            '找不到唯一匹配，请提供在原文中只出现一次的片段。'
           )
           next = d.source.slice(0, at) + a.markdown + d.source.slice(at + a.old_text.length)
         }
@@ -212,7 +215,7 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
       (a) =>
         commit(() => {
           const d = current(a)
-          requireThat(a.title || a.folders || a.tags, '请提供标题、目录或标签。')
+          requireThat(a.title || a.folders || a.tags, '请指定要修改的标题、目录或标签。')
           const previous = db
             .prepare('SELECT title,folder,tags FROM doc_layout WHERE event=?')
             .get(d.arrangement)

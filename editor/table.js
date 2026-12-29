@@ -34,7 +34,7 @@ export class Grid extends WidgetType {
       transact(view, { changes: { from: block.from, to: block.content, insert } })
     }
     if (block.layout) {
-      const reset = element('button', 'grid-reset', '恢复表格自动尺寸')
+      const reset = element('button', 'grid-reset', '让表格自动调整行高和列宽')
       reset.type = 'button'
       reset.textContent = '↺'
       reset.onclick = () => layout('')
@@ -133,7 +133,11 @@ export class Grid extends WidgetType {
           }
         }
         for (const axis of ['width', 'height']) {
-          const handle = element('span', 'grid-' + axis, axis === 'width' ? '拖动调整列宽' : '拖动调整行高')
+          const handle = element(
+            'span',
+            'grid-' + axis,
+            axis === 'width' ? '左右拖动改变列宽' : '上下拖动改变行高'
+          )
           handle.onpointerdown = (e) => resize(e, r, c, axis)
           cell.append(handle)
         }

@@ -88,6 +88,7 @@ function lock() {
   shell.className = ''
   $('#pass').type = 'password'
   $('#auth').reset()
+  $('#see').title = '查看输入的密码'
   $('#see').innerHTML = icon('eye')
   if (location.hash) history.replaceState(null, '', location.pathname)
 }
@@ -103,7 +104,10 @@ async function api(route, data) {
   }
   const r = await fetch('api/' + route, opts)
   const result = await r.json().catch(() => ({
-    error: r.status === 413 ? '本批文件过大，请分批上传。' : '服务暂时不可用，请稍后重试。',
+    error:
+      r.status === 413
+        ? '上传大小超出限制，请分几次选择文件。'
+        : '暂时无法连接笔记库，请检查服务是否已启动。',
   }))
   if (r.status === 401 && route !== 'login') {
     lock()
@@ -121,7 +125,7 @@ function onError(e) {
 $('#see').onclick = () => {
   const show = $('#pass').type === 'password'
   $('#pass').type = show ? 'text' : 'password'
-  $('#see').title = show ? '隐藏密码' : '显示密码'
+  $('#see').title = show ? '遮住密码' : '查看输入的密码'
   $('#see').innerHTML = icon(show ? 'eye-off' : 'eye')
 }
 $('#auth').onsubmit = async (e) => {
@@ -197,7 +201,7 @@ function showFilter(f, label) {
   nav()
   loadList().catch(onError)
 }
-const projectGuide = '打开一篇笔记，点击「整理」，在「关联项目」中选择项目并保存。'
+const projectGuide = '打开要添加的笔记，在「整理」里选中项目并保存。'
 function nav() {
   const o = overview,
     items = []
@@ -215,7 +219,7 @@ function nav() {
     '<h4>知识库</h4>' +
     (o.books
       .map(({ book, n }) => row(filter.book === book ? 'folder-open' : 'folder', book, n, { book }))
-      .join('') || '<p>还没有知识库</p>') +
+      .join('') || '<p>导入后会在这里列出知识库</p>') +
     (o.linked.length
       ? '<h4>已关联项目</h4>' +
         o.linked.map(({ project, n }) => row('link-2', projectName(project), n, { project })).join('')
@@ -289,9 +293,9 @@ async function loadList(wanted, depth) {
     selected = null
     shell.classList.remove('reading')
     list.innerHTML = `<div class="cards"><div class="empty project-empty"><b>${esc(title)}</b>
-   <p>尚未关联笔记</p><p>${projectGuide}</p>
+   <p>这个项目里还没有笔记</p><p>${projectGuide}</p>
    <button class="outline" data-all-notes>查看全部笔记</button></div></div>`
-    reader.innerHTML = `<div class="empty">${icon('link-2')}<p>手动关联后，笔记会显示在这里。</p></div>`
+    reader.innerHTML = `<div class="empty">${icon('link-2')}<p>先从笔记列表中选择要加入项目的文章。</p></div>`
     return
   }
   const priorScroll = list.querySelector('.cards')?.scrollTop || 0
@@ -301,9 +305,9 @@ async function loadList(wanted, depth) {
      .map(
        (d) => `<button data-id="${d.id}" class="card">
  <strong>${d.flag ? icon('bookmark') : ''}${d.attention ? icon('circle-alert') : ''}${esc(d.title)}</strong>
- <span>${esc(d.summary || '暂无文字摘要')}</span><small><b>${esc(d.book)}</b>${date(d.modified)}</small></button>`
+ <span>${esc(d.summary || '打开笔记查看内容')}</span><small><b>${esc(d.book)}</b>${date(d.modified)}</small></button>`
      )
-     .join('') || '<div class="empty">当前没有匹配的笔记</div>'
+     .join('') || '<div class="empty">没有找到符合条件的笔记</div>'
  }</div>
  ${total > 60 ? `<div class="pages"><button data-page="-1" ${!page ? 'disabled' : ''}>上一页</button> ${page + 1} / ${Math.ceil(total / 60)} <button data-page="1" ${page + 1 >= Math.ceil(total / 60) ? 'disabled' : ''}>下一页</button></div>` : ''}`
   const keep = rows.some((d) => d.id === wanted)
@@ -314,7 +318,7 @@ async function loadList(wanted, depth) {
     writing.clear()
     selected = null
     shell.classList.remove('reading')
-    reader.innerHTML = `<div class="empty">${icon('book-open')}<p>${overview.total ? '切换到其他知识库，或换个词搜索。' : '导入笔记后，在这里阅读和整理。'}</p></div>`
+    reader.innerHTML = `<div class="empty">${icon('book-open')}<p>${overview.total ? '试试更短的关键词，或回到「全部笔记」再找一次。' : '选择一个文件导入，就可以在这里阅读了。'}</p></div>`
   }
 }
 list.onclick = (e) => {
@@ -368,15 +372,15 @@ async function read(id, open = true, keep = false) {
   markSelection(d.id)
   if (open) shell.classList.add('reading')
   const scroll = keep ? reader.scrollTop : 0
-  reader.innerHTML = `<div class="tools"><button class="back" title="返回列表" id="back">${icon('arrow-left')} 列表</button><span class="mobile-locate">${locator()}</span>
+  reader.innerHTML = `<div class="tools"><button class="back" title="返回笔记列表" id="back">${icon('arrow-left')} 列表</button><span class="mobile-locate">${locator()}</span>
  <button title="${d.flag ? '移出待整理' : '加入待整理'}" aria-label="${d.flag ? '移出待整理' : '加入待整理'}" id="flag" class="${d.flag ? 'marked' : ''}">${icon('bookmark')}</button>
- <button data-open="edit" title="整理笔记">${icon('tags')}<span>整理</span></button>
- ${d.source ? '<button id="source" title="查看 Markdown 源码" aria-label="查看源码">' + icon('file-text') + '</button>' : ''}
+ <button data-open="edit" title="添加备注或关联项目">${icon('tags')}<span>整理</span></button>
+ ${d.source ? '<button id="source" title="查看原始 Markdown 文本" aria-label="查看源码">' + icon('file-text') + '</button>' : ''}
  ${writing.controls(d)}</div>
  <article><nav class="folder crumbs" aria-label="所在目录">${icon('folder')}${breadcrumb(d)}</nav>
  <h1>${esc(d.title)}</h1>
- <div class="meta">${d.mcpEdition ? 'MCP 版本 · ' : d.edition ? '手动版本 · ' : ''}${esc(d.origin)} · ${esc(d.kind)} · ${date(d.modified, true)}
- ${/^https:\/\/www\.yuque\.com\//.test(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noreferrer noopener">语雀打开 ${icon('arrow-up-right')}</a>` : ''}</div>
+ <div class="meta">${d.mcpEdition ? 'AI 修订 · ' : d.edition ? '手动版本 · ' : ''}${esc(d.origin === 'MCP 新建' ? 'AI 新建' : d.origin)} · ${esc(d.kind)} · ${date(d.modified, true)}
+ ${/^https:\/\/www\.yuque\.com\//.test(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noreferrer noopener">在语雀查看 ${icon('arrow-up-right')}</a>` : ''}</div>
  ${d.tags ? '<p class="tags">' + icon('tags') + esc(d.tags) + '</p>' : ''}
  ${d.attention ? '<div class="warn">' + icon('circle-alert') + esc(d.attention) + '</div>' : ''}
  ${d.project || d.memo ? `<div class="memo"><b>${esc(projectName(d.project) || '整理备注')}</b>${d.memo ? '<p>' + esc(d.memo) + '</p>' : ''}</div>` : ''}
@@ -406,7 +410,7 @@ async function read(id, open = true, keep = false) {
       raw.textContent = raw.hidden ? '' : d.source
       reader.querySelector('.prose').hidden = !raw.hidden
       $('#source').innerHTML = icon(raw.hidden ? 'file-text' : 'book-open')
-      $('#source').title = raw.hidden ? '查看 Markdown 源码' : '返回阅读'
+      $('#source').title = raw.hidden ? '查看原始 Markdown 文本' : '切回阅读视图'
       $('#source').setAttribute('aria-label', $('#source').title)
       $('#source').classList.toggle('marked', !raw.hidden)
     }
@@ -418,7 +422,7 @@ async function update(d, flag, project, memo) {
   await api('notes/' + d.id, { flag, project, memo })
   if (dialog.open) dialog.close()
   await refresh(true)
-  toast(flag ? '已加入待整理，仅自己可见' : '整理信息已保存')
+  toast(flag ? '已放入「待整理」' : '已保存这篇笔记的整理结果')
 }
 function linkedNote() {
   if (!location.hash.startsWith('#external=')) return
@@ -444,8 +448,8 @@ dialog.onclose = () => {
 const checkbox = (id, label, checked = false) =>
   `<label class="tick"><input type="checkbox" id="${id}" ${checked ? 'checked' : ''}>${label}</label>`
 const fetchOption = (c) =>
-  checkbox('fetchFiles', '尝试从语雀资源域名下载图片和附件', c) +
-  '<small>勾选后服务器会向语雀的资源域名请求文件。未能保存的图片会标为需核对。</small>'
+  checkbox('fetchFiles', '从语雀下载文中引用的图片和附件', c) +
+  '<small>开启后，服务器会访问语雀的资源网站。缺少图片的笔记会列在「需核对」中。</small>'
 const primary = (label) => `<button class="primary full" type="submit">${label}</button>`
 function openModal(name) {
   const d = selected,
@@ -469,14 +473,14 @@ function openModal(name) {
   }
   if (name === 'projects') {
     const projects = projectCatalog()
-    panel.innerHTML = `<div class="memo">${projectGuide} 项目只由你手动关联。</div>
+    panel.innerHTML = `<div class="memo">${projectGuide} 同一项目可以收录不同知识库的文章。</div>
    <div class="project-list">${
      projects
        .map(
          (p, i) => `<button data-project-index="${i}" aria-pressed="${filter.project === p.id}">
     <span>${esc(p.name)}</span><small class="${p.n ? 'linked' : ''}">${p.n ? esc(p.n) + ' 篇笔记' : '未关联'}</small>${icon('chevron-right')}</button>`
        )
-       .join('') || '<p>还没有项目。可在本机配置目录的 projects.json 中添加项目，重启小麻雀后即可选择。</p>'
+       .join('') || '<p>项目列表为空。在配置目录的 projects.json 里填入项目名称和编号，再重启小麻雀。</p>'
    }</div>`
     panel.querySelector('.project-list').onclick = (e) => {
       const button = e.target.closest('[data-project-index]')
@@ -488,17 +492,17 @@ function openModal(name) {
   }
   if (name === 'history') showHistory()
   if (name === 'import') {
-    panel.innerHTML = `<form><div class="memo">私库保留原文及图片，不会自动发布。只有在公开展示前，才需要另行脱敏和审核。</div>
-  <label id="drop">${icon('folder-up')}<b id="picked">点击选择文件，或拖到这里</b>
+    panel.innerHTML = `<form><div class="memo">笔记和图片会保存到你的笔记库。导入不会公开分享文件。</div>
+  <label id="drop">${icon('folder-up')}<b id="picked">选择要导入的文件，也可以直接拖入</b>
   <small>语雀 .lakebook、ZIP、Markdown、HTML、TXT、DOCX、PDF</small>
   <input type="file" name="files" id="files" multiple required></label>
-  <small>每批最多 100 个文件，共计 1 GB 以内，单个不超过 512 MB。多选 ZIP 自动按编号逐包导入。</small>
-  <p id="indexHint" class="hint">已有笔记只需单独选择 Yuque-Tree.json 更新目录。不会更改正文和整理信息。</p>
+  <small>一次最多选 100 个文件，合计小于 1 GB，单个不超过 512 MiB。多个 ZIP 会按文件名排序导入。</small>
+  <p id="indexHint" class="hint">只想更新已有笔记的目录？单独上传 Yuque-Tree.json 即可，正文和备注会保留。</p>
   <div id="docOptions">
-  <label>归入知识库（可选）<input id="book" maxlength="120" placeholder="留空使用知识库名或压缩包名"></label>
-  <p class="hint">使用 Yuque Exporter 时，压缩整个 yuque_export 文件夹，保留 .assets 并留空上方名称。按文档 ID 更新，缺少 ID 时请保持知识库名和文件路径不变。</p>
+  <label>归入知识库（可选）<input id="book" maxlength="120" placeholder="不填则从文件中识别名称"></label>
+  <p class="hint">导入 Yuque Exporter 的文件时，请把 yuque_export 和其中的 .assets 一起打包，上方名称留空。没有文档 ID 时，重新导入要沿用原来的库名和路径。</p>
   ${fetchOption(false)}</div>${primary('开始导入')}</form>
-  <button class="link" data-open="sync">已有语雀 Token？连接语雀 ${icon('chevron-right')}</button>`
+  <button class="link" data-open="sync">用访问令牌同步语雀笔记 ${icon('chevron-right')}</button>`
     const files = $('#files')
     files.onchange = () => {
       const entries = [...files.files],
@@ -506,8 +510,8 @@ function openModal(name) {
       const index = entries.length === 1 && /\.json$/i.test(entries[0].name)
       $('#docOptions').hidden = index
       $('#indexHint').textContent = index
-        ? '将使用这份完整快照替换私库的目录索引。只匹配已有文档 ID，不修改笔记、正文或整理信息。'
-        : '已有笔记只需单独选择 Yuque-Tree.json 更新目录。不会更改正文和整理信息。'
+        ? '新目录会替换原目录。小麻雀按文档 ID 查找笔记，不改正文或整理信息。'
+        : '只想更新已有笔记的目录？单独上传 Yuque-Tree.json 即可，正文和备注会保留。'
       $('#picked').textContent = separate
         ? `已选 ${entries.length} 个 ZIP，将按文件名依次上传`
         : entries.length === 1
@@ -534,11 +538,11 @@ function openModal(name) {
   <button class="outline full" type="button" id="now">${icon('refresh-cw')} 立即同步</button>`
       : ''
   }
-  <p>从语雀单向读取个人知识库。不会回写语雀，源端删除的文档也会在这里保留。文件导入和接口同步的笔记可能重复。</p>
-  <p class="hint">如果你的账号需要付费才能创建 Token，可以先用 <button type="button" class="link" data-open="import">文件导入</button>。</p>
+  <p>小麻雀只从语雀读取笔记。在语雀删除文章后，本地副本仍会保留。已从文件导入的笔记可能重复。</p>
+  <p class="hint">已有导出包？无需访问令牌，直接使用<button type="button" class="link" data-open="import">文件导入</button>。</p>
   <label>语雀访问令牌 <a href="https://www.yuque.com/settings/tokens" target="_blank" rel="noreferrer">去语雀设置 ${icon('arrow-up-right')}</a>
-  <input type="password" id="token" autocomplete="off" maxlength="512" placeholder="${c ? '留空沿用已保存的令牌' : '输入有读取权限的 Token'}" ${c ? '' : 'required'}></label>
-  <small>只授予所需的读取权限。令牌在服务器上加密保存，可随时断开。</small>
+  <input type="password" id="token" autocomplete="off" maxlength="512" placeholder="${c ? '不填则继续使用原令牌' : '粘贴只读访问令牌'}" ${c ? '' : 'required'}></label>
+  <small>只需开启读取权限。小麻雀会加密保存令牌，断开连接时会清除它。</small>
   ${checkbox('short', '同时读取个人小记（需小记权限）', c?.notes)}
   ${checkbox('auto', '每 6 小时自动同步一次', c?.auto)}
   ${fetchOption(c?.fetchFiles)}
@@ -549,9 +553,9 @@ function openModal(name) {
       settingsTabs('account') +
       `<form>
  <label>原密码<input required type="password" id="old" autocomplete="current-password"></label>
- <label>新密码<input type="password" id="new" autocomplete="new-password" minlength="12" required placeholder="至少 12 个字符"></label>
+ <label>新密码<input type="password" id="new" autocomplete="new-password" minlength="12" required placeholder="请使用至少 12 个字符"></label>
  <label>再次输入新密码<input type="password" id="confirm" autocomplete="new-password" required></label>
- <small>修改成功后，其他设备将需要重新登录。已签发的 MCP Key 需单独撤销。</small>${primary('更新密码')}</form>`
+ <small>改密码后，请在其他设备重新登录。AI 客户端的密钥仍然有效，可在「AI 接入」里撤销。</small>${primary('更新密码')}</form>`
   if (name === 'edit')
     panel.innerHTML = `<form><h3>${esc(d.title)}</h3>
  ${d.arranged ? '<button type="button" id="resetLayout" class="link">恢复整理前的标题、目录和标签</button>' : ''}
@@ -559,13 +563,13 @@ function openModal(name) {
  <label>关联项目<select id="project"><option value="">暂不关联</option>${projectCatalog()
    .map((p) => `<option value="${esc(p.id)}" ${d.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)
    .join('')}</select></label>
- <label>整理备注<textarea id="memo" rows="5" maxlength="8000" placeholder="记录问题、解决思路、结果和需要脱敏的细节">${esc(d.memo)}</textarea></label>
- <small>仅自己可见。关联项目不会修改公开页面。</small>${primary('保存整理信息')}</form>`
+ <label>整理备注<textarea id="memo" rows="5" maxlength="8000" placeholder="例如，出发前再确认酒店是否能寄存行李">${esc(d.memo)}</textarea></label>
+ <small>备注只在这里显示，不会随笔记导出。</small>${primary('保存整理信息')}</form>`
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
   if (name === 'edit' && d.arranged)
     $('#resetLayout').onclick = async () => {
-      if (!confirm('恢复这篇文档的来源标题、目录和标签？正文、项目和备注保持不变。')) return
+      if (!confirm('要用原文的标题、目录和标签替换现在的设置吗？正文、项目和备注会保留。')) return
       try {
         await api('notes/' + d.id + '/layout/reset', { arrangement: d.arrangement })
         dialog.close()
@@ -574,7 +578,7 @@ function openModal(name) {
         page = 0
         await refresh(true)
         if (selected?.id !== d.id) await read(d.id, true)
-        toast('已恢复来源标题、目录和标签')
+        toast('已改回原文的标题、目录和标签')
       } catch (e) {
         onError(e)
       }
@@ -586,22 +590,22 @@ function openModal(name) {
       const btn = e.submitter,
         label = btn.textContent
       btn.disabled = true
-      btn.textContent = '正在处理…'
+      btn.textContent = '正在提交…'
       $('#error').textContent = ''
       try {
         if (name === 'edit')
           return await update(d, $('#queue').checked, $('#project').value, $('#memo').value)
         if (name === 'account') {
-          if ($('#new').value !== $('#confirm').value) throw new Error('两次新密码不一致。')
+          if ($('#new').value !== $('#confirm').value) throw new Error('两次填写的密码不同，请重新输入。')
           await api('password', { old: $('#old').value, pass: $('#new').value })
           dialog.close()
-          return toast('后台密码已更新')
+          return toast('登录密码已更改')
         }
         if (name === 'import') {
           const entries = [...$('#files').files]
           if (entries.some((f) => /\.json$/i.test(f.name))) {
             if (entries.length !== 1 || entries[0].size > 2097152)
-              throw new Error('请单独选择一份不超过 2 MiB 的目录索引。')
+              throw new Error('请单独上传一个目录文件，大小不能超过 2 MiB。')
             const file = new FormData()
             file.append('index', entries[0])
             const result = await api('tree', file)
@@ -610,7 +614,7 @@ function openModal(name) {
             if (dialog.open && active === 'import') {
               $('#modalTitle').textContent = '目录已更新'
               panel.innerHTML = `<div class="memo">匹配 ${result.books} 个知识库、${result.matched} 篇笔记。</div>
-      <p>目录共 ${result.nodes} 个节点。${result.unmatched} 篇尚未匹配，后续导入后会按 ID 自动匹配。</p><small>从侧栏打开知识库查看目录。</small>`
+      <p>目录共 ${result.nodes} 个节点。${result.unmatched} 篇尚未匹配，后续导入后会按 ID 自动匹配。</p><small>在侧栏选择知识库即可查看新目录。</small>`
             }
             return
           }
@@ -619,12 +623,12 @@ function openModal(name) {
             entries.reduce((n, f) => n + f.size, 0) > 999000000 ||
             entries.some((f) => f.size > 512 * 1024 ** 2)
           )
-            throw new Error('文件过大或数量过多，请分批导入。')
+            throw new Error('本次选择超出限制，请减少文件数量或拆分压缩包。')
           if (multipleZips(entries)) return startQueue(entries, $('#book').value, $('#fetchFiles').checked)
           const data = new FormData(form)
           data.append('book', $('#book').value)
           data.append('fetchFiles', $('#fetchFiles').checked ? '1' : '0')
-          btn.textContent = '正在上传，请保持页面打开…'
+          btn.textContent = '文件上传中，请留在此页…'
           await api('upload', data)
         }
         if (name === 'sync')
@@ -646,11 +650,11 @@ function openModal(name) {
   if ($('#disconnect'))
     $('#disconnect').onclick = async () => {
       try {
-        if (!confirm('将清除语雀令牌，已导入的笔记仍会保留。确认断开？')) return
+        if (!confirm('断开后会删除保存的令牌，已导入的笔记不会被删除。继续吗？')) return
         await api('disconnect', {})
         dialog.close()
         await refresh()
-        toast('已断开语雀连接')
+        toast('语雀同步已关闭，令牌已清除')
       } catch (e) {
         onError(e)
       }
@@ -671,7 +675,7 @@ function showHistory() {
  ${j.issues.length ? '<ul>' + j.issues.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}
  ${j.running ? '<button class="outline" id="stop">停止任务</button>' : ''}</section>`
       )
-      .join('') || '<p>还没有导入记录。</p>'
+      .join('') || '<p>首次导入后，你可以在这里查看进度和结果。</p>'
   if ($('#stop'))
     $('#stop').onclick = () =>
       api('stop', {})
@@ -752,8 +756,7 @@ function scheduleSave() {
 }
 reader.addEventListener('scroll', scheduleSave, { passive: true })
 addEventListener('pagehide', saveView)
-const locator =
-  () => `<button data-locate title="定位当前文档在目录的位置" aria-label="定位当前文档在目录的位置">
+const locator = () => `<button data-locate title="在原目录中找到这篇笔记" aria-label="在原目录中找到这篇笔记">
  <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M2 12h4m12 0h4M12 2v4m0 12v4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>`
 function toggleLevels(show) {
   const menu = $('#levelMenu')
@@ -838,9 +841,9 @@ function indexedTree(rows, nodes) {
 function treeHeader(book, indexed) {
   return `<div class="tree-title" title="${esc(book)}">${esc(book)}</div>
  <div class="tree-head">
- <b title="${indexed ? '按语雀目录索引排序' : '按导出路径显示'}">目录</b>
+ <b title="${indexed ? '按导入的目录索引排列' : '使用导出文件夹的顺序'}">目录</b>
  <div class="tree-actions">${locator()}
- <button id="levels" title="目录层级" aria-label="目录层级" aria-controls="levelMenu" aria-expanded="false">
+ <button id="levels" title="选择展开几层目录" aria-label="目录层级" aria-controls="levelMenu" aria-expanded="false">
   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h12M3 19h8"/><path d="M16 16h6l-3 4z" stroke-width="1" fill="currentColor"/></svg>
  </button>
  <div id="levelMenu" hidden>
@@ -870,7 +873,7 @@ function treeMarkup(nodes) {
             `<button class="node-label" data-id="${doc.id}" title="${label}"><span>${label}</span></button>`
           : `<button class="node-label directory" ${branch ? toggle : 'disabled'} title="${label}">${arrow}<span>${label}</span></button>`
         const more = doc
-          ? `<button class="tree-more" data-export-id="${doc.id}" aria-label="导出此文档" title="导出此文档">${icon('ellipsis')}</button>`
+          ? `<button class="tree-more" data-export-id="${doc.id}" aria-label="导出此文档" title="下载或打印这篇笔记">${icon('ellipsis')}</button>`
           : ''
         return `<li><div class="node-row${branch ? '' : ' leaf'}">${contents}${more}</div>${branch ? `<ul data-group="${idx}" ${open ? '' : 'hidden'}>${draw(children, [...parents, idx])}</ul>` : ''}</li>`
       })
@@ -938,7 +941,7 @@ async function bookTree(version, wanted, depth) {
     selected = null
     reader.replaceChildren()
     shell.classList.remove('reading')
-    box.textContent = '这个知识库还没有笔记。'
+    box.textContent = '知识库里暂时没有内容。导入时可以指定这个库名。'
     return
   }
   const keep = notes.has(wanted)
@@ -962,7 +965,7 @@ async function bookTree(version, wanted, depth) {
 }
 function breadcrumb(d) {
   return [d.book, ...(d.trail || pathParts(d.folder))]
-    .map((s, i) => `<button data-depth="${i}" title="在目录中定位">${esc(s)}</button>`)
+    .map((s, i) => `<button data-depth="${i}" title="打开所在文件夹">${esc(s)}</button>`)
     .join(icon('chevron-right'))
 }
 function locate(d, depth = 0) {
@@ -1015,10 +1018,10 @@ function sendZip(q, file) {
     req.responseType = 'json'
     req.upload.onprogress = (e) => {
       if (q !== zipQueue || !e.lengthComputable) return
-      $('#zipState').textContent = '正在上传 · ' + Math.floor((100 * e.loaded) / e.total) + '%'
+      $('#zipState').textContent = '上传进度 · ' + Math.floor((100 * e.loaded) / e.total) + '%'
       $('#zipProgress').value = q.index + (0.9 * e.loaded) / e.total
     }
-    req.onabort = req.onerror = () => reject(new Error('上传中断，请检查网络后继续。'))
+    req.onabort = req.onerror = () => reject(new Error('上传没有完成。网络恢复后，请核对进度再继续。'))
     req.onload = () => {
       if (req.status === 401) {
         lock()
@@ -1026,11 +1029,11 @@ function sendZip(q, file) {
       }
       if (req.status === 200 && Number.isInteger(req.response?.id)) return resolve(req.response.id)
       const hint = {
-        408: '上传超时，请检查网络。',
-        413: '单包过大，请缩小本包。',
-        504: '网关超时，请稍后重试。',
+        408: '上传超时，请确认网络连接后重试。',
+        413: '这个压缩包太大，请拆成几个小包。',
+        504: '服务器未及时响应，请先核对导入记录。',
       }[req.status]
-      reject(new Error(req.response?.error || hint || '未收到导入确认（HTTP ' + req.status + '）。'))
+      reject(new Error(req.response?.error || hint || '服务器未确认导入结果（HTTP ' + req.status + '）。'))
     }
     req.send(form)
   })
@@ -1042,7 +1045,7 @@ async function processQueue(q) {
   $('#zipResume').hidden = $('#zipEnd').hidden = true
   $('#zipPause').hidden = false
   $('#zipPause').disabled = false
-  $('#zipPause').textContent = '本包完成后暂停'
+  $('#zipPause').textContent = '导完当前包后暂停'
   $('#error').textContent = ''
   try {
     while (q.index < q.files.length && zipQueue === q) {
@@ -1051,15 +1054,15 @@ async function processQueue(q) {
       $('#zipCount').textContent =
         `第 ${q.index + 1} / ${q.files.length} 包 · ${(file.size / 1048576).toFixed(2)} MiB`
       $('#zipProgress').value = q.index
-      $('#zipState').textContent = q.id ? '正在核对任务' : '准备上传'
+      $('#zipState').textContent = q.id ? '正在查询上一次导入的结果' : '等待上传'
       if (!q.id) {
         const state = await api('overview')
         if (q !== zipQueue) return
-        if (state.running) throw new Error('服务器正在导入其他文件，请待其完成后继续。')
+        if (state.running) throw new Error('另一次导入还在进行，请等它结束后再继续。')
         q.id = await sendZip(q, file)
       }
       if (q !== zipQueue) return
-      $('#zipState').textContent = '上传已完成，等待入库'
+      $('#zipState').textContent = '文件已上传，正在等待处理'
       let job
       for (;;) {
         const state = await api('overview')
@@ -1067,11 +1070,11 @@ async function processQueue(q) {
         job = state.history.find((j) => j.id === q.id)
         if (!job) {
           q.id = null
-          throw new Error('找不到本包任务，请核对导入记录后再试。')
+          throw new Error('没有查到这个包的进度，请先查看「导入记录」。')
         }
         if (!job.running) break
         $('#zipState').textContent =
-          '正在入库 · 已处理 ' +
+          '正在保存笔记 · 已处理 ' +
           (job.added + job.updated + job.skipped + job.failed) +
           ' / ' +
           job.total +
@@ -1081,7 +1084,7 @@ async function processQueue(q) {
       }
       q.id = null
       if (job.failed || !['已完成', '完成，部分内容需核对'].includes(job.status)) {
-        throw new Error(job.issues[0] || job.status || '导入失败，请检查本包。')
+        throw new Error(job.issues[0] || job.status || '无法导入这个包，请检查文件是否完整。')
       }
       q.index++
       for (const k of ['added', 'updated', 'skipped', 'attention']) q[k] += job[k]
@@ -1094,14 +1097,14 @@ async function processQueue(q) {
       if (q.pause) break
     }
   } catch (e) {
-    if (q === zipQueue) $('#error').textContent = e.message || '网络异常，请检查后继续。'
+    if (q === zipQueue) $('#error').textContent = e.message || '连接中断，请确认网络恢复后继续。'
   }
   if (q !== zipQueue) return
   q.busy = false
   $('#zipPause').hidden = true
   if (q.index === q.files.length) {
-    $('#zipState').textContent = '全部导入完成'
-    $('#zipNote').textContent = '可在「导入记录」查看近期任务。'
+    $('#zipState').textContent = '所有压缩包已导入'
+    $('#zipNote').textContent = '打开「导入记录」可以逐包核对结果。'
     $('#zipEnd').hidden = false
     $('#zipEnd').textContent = '完成'
     $('#zipEnd').onclick = () => dialog.close()
@@ -1109,8 +1112,8 @@ async function processQueue(q) {
   } else {
     const retry = !!$('#error').textContent
     $('#zipState').textContent = retry
-      ? '已暂停 · 本包未确认完成'
-      : '已暂停 · 下一包为 ' + q.files[q.index].name
+      ? '已暂停，当前包的结果待确认'
+      : '已暂停，下一包是 ' + q.files[q.index].name
     $('#zipResume').textContent = q.id ? '继续核对本包' : `从第 ${q.index + 1} 包继续`
     $('#zipResume').hidden = $('#zipEnd').hidden = false
   }
@@ -1138,7 +1141,7 @@ function startQueue(files, book, fetchFiles) {
   panel.innerHTML = `<div id="zipCount"></div><h3 id="zipName"></h3>
  <progress id="zipProgress" max="${files.length}" value="0"></progress>
  <b id="zipState" role="status"></b><p id="zipTotals"></p>
- <small id="zipNote">每包入库后自动上传下一包。请保持本页打开，关闭或刷新后需要重新选择未完成的包。</small>
+ <small id="zipNote">小麻雀会依次上传并保存每个包。请不要刷新或关闭页面，否则需要重新选择剩下的文件。</small>
  <button class="outline full" id="zipPause"></button>
  <button class="primary full" id="zipResume" hidden></button>
  <button class="link full" id="zipEnd" hidden>结束队列</button>
@@ -1147,11 +1150,11 @@ function startQueue(files, book, fetchFiles) {
   $('#zipPause').onclick = (e) => {
     q.pause = true
     e.currentTarget.disabled = true
-    e.currentTarget.textContent = '本包完成后将暂停'
+    e.currentTarget.textContent = '处理完这个包就会暂停'
   }
   $('#zipResume').onclick = () => processQueue(q)
   $('#zipEnd').onclick = () => {
-    if (!confirm('结束本次队列？已入库的笔记保留，未完成的包需要重新选择。')) return
+    if (!confirm('要停止后续上传吗？已保存的笔记会保留，剩下的文件需要重新选择。')) return
     clearQueue()
     dialog.close()
     refresh(true).catch(onError)

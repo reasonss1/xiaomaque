@@ -18,7 +18,7 @@ export function api(token, check = () => {}) {
       check()
       last = Date.now()
       const res = await client.get(url, params)
-      if (!res || res.data == null) throw new InputError('语雀没有返回可读取的数据，请核对授权范围。')
+      if (!res || res.data == null) throw new InputError('没有读到语雀数据，请检查令牌允许读取的内容。')
       return res
     },
   }
@@ -28,7 +28,7 @@ export async function verify(token) {
     throw new InputError('请核对语雀令牌。')
   const http = api(token)
   const u = await getCurrentUser(http)
-  if (!u?.login || !u?.id) throw new InputError('未能读取当前语雀账号。')
+  if (!u?.login || !u?.id) throw new InputError('无法获取账号信息，请重新连接语雀。')
   await listBooks(http, 'user', u.login, { limit: 1 })
   return u
 }
@@ -38,10 +38,10 @@ async function collect(pager, check) {
   for (let offset = 0; ; ) {
     check()
     const page = await pager({ offset, limit: 100 })
-    if (!Array.isArray(page)) throw new InputError('知识库列表格式与语雀接口不符。')
+    if (!Array.isArray(page)) throw new InputError('无法识别语雀返回的知识库列表。')
     if (!page.length) break
     const newRows = page.filter((r) => !seen.has(r.id))
-    if (!newRows.length) throw new InputError('语雀分页重复，请核对同步数量。')
+    if (!newRows.length) throw new InputError('收到重复的数据页，请核对已同步的笔记数量。')
     for (const r of newRows) {
       seen.add(r.id)
       rows.push(r)
@@ -71,14 +71,14 @@ async function detail(http, ref, d) {
   return doc
 }
 function ensureItem(d) {
-  if (!d || typeof d !== 'object') throw new InputError('未取得正文，请检查读取权限。')
+  if (!d || typeof d !== 'object') throw new InputError('未能获取正文，请检查令牌的文档读取权限。')
 }
 export async function synchronize(s, c, job, client) {
   const http = client || api(c.token, job.check)
   job.phase('正在读取个人知识库')
   const user = await getCurrentUser(http)
   if (!user?.id || !user?.login || String(user.id) !== String(c.userId))
-    throw new InputError('当前授权账号不匹配，请重新连接。')
+    throw new InputError('令牌对应的账号已变化，请重新连接。')
   const books = await collect((opts) => listBooks(http, 'user', user.login, opts), job.check)
   job.phase('发现 ' + books.length + ' 个个人知识库')
   for (const b of books) {
@@ -93,10 +93,10 @@ export async function synchronize(s, c, job, client) {
       try {
         index = folders(await getToc(http, ref))
       } catch (e) {
-        job.warn(book + ' 的目录层级未能读取，继续导入正文。')
+        job.warn(book + ' 的目录读取失败，仍会导入正文。')
       }
       if (Number(b.items_count) > docs.length)
-        job.warn(book + ' 的资源数多于已返回文档，请核对画板或受限内容。')
+        job.warn(book + ' 的文档数少于资源总数，请检查画板和访问权限。')
       for (const d of docs) {
         job.check()
         const title = cleanTitle(d.title)
@@ -135,7 +135,7 @@ export async function synchronize(s, c, job, client) {
       job.fail(book, e)
     }
   }
-  if (!books.length) job.warn('该账号未返回个人知识库，请核对权限。')
+  if (!books.length) job.warn('没有读到个人知识库，请检查账号和授权范围。')
   if (!c.notes) return
   job.phase('同步个人小记')
   const seen = new Set()
@@ -144,7 +144,7 @@ export async function synchronize(s, c, job, client) {
       job.check()
       const { data } = await http.get('/notes', { page, limit: 20 })
       const entries = [...(data.pin_notes || []), ...(data.notes || [])]
-      if (!Array.isArray(data.notes)) throw new InputError('语雀没有返回小记列表。')
+      if (!Array.isArray(data.notes)) throw new InputError('未能获取小记列表，请检查小记读取权限。')
       let added = 0
       for (let n of entries) {
         job.check()
@@ -198,12 +198,12 @@ export function problem(e) {
   if (e instanceof InputError) return e.message
   return (
     {
-      400: '语雀拒绝了请求，请核对当前权限。',
-      401: '令牌无效或已过期，请重新连接。',
-      403: '读取权限不足，请核对令牌范围。',
-      404: '语雀没有返回这一项。',
-      429: '语雀暂时限流，可稍后再试。',
-    }[e?.statusCode] || '读取失败，请检查网络、文件格式或权限。'
+      400: '语雀未接受这次请求，请检查访问权限。',
+      401: '访问令牌已失效，请换用有效令牌重新连接。',
+      403: '当前令牌不能读取这项内容，请检查授权范围。',
+      404: '在语雀中未找到对应内容。',
+      429: '语雀请求过于频繁，请稍后再同步。',
+    }[e?.statusCode] || '没有读到内容，请检查网络连接、文件格式和读取权限。'
   )
 }
 export function jobs(s) {
@@ -211,7 +211,7 @@ export function jobs(s) {
     cancelled = false
   const busy = () => !!current
   function start(type, task) {
-    if (current) throw new InputError('已有任务执行中，请稍后重试。')
+    if (current) throw new InputError('另一个任务还在运行，请稍后再试。')
     const j = (current = {
       type,
       started: iso(),
@@ -231,7 +231,7 @@ export function jobs(s) {
       if (j.issues.length < 50) j.issues.push(msg)
     }
     const check = () => {
-      if (cancelled) throw new InputError('已停止，已导入的笔记仍保留。')
+      if (cancelled) throw new InputError('任务已停止，导入成功的笔记仍在库中。')
       checkSpace(s.dir)
     }
     const flush = () => s.job(j)

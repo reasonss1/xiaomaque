@@ -30,7 +30,7 @@ export function visibleNote(s, id) {
 }
 function note(s, id) {
   const d = visibleNote(s, id)
-  ensure(d, '找不到笔记。')
+  ensure(d, '这篇笔记已无法打开，请刷新列表。')
   return d
 }
 function localPath(u) {
@@ -64,7 +64,7 @@ export function references(s, d) {
     const a = $(tag).toArray(),
       b = saved(tag).toArray()
     if (!b.some((el) => saved(el).attr(attribute)?.startsWith('/library/'))) continue
-    ensure(a.length === b.length, '有资源无法与源码一一对应，请保留原件，暂不覆盖或打包。')
+    ensure(a.length === b.length, '正文和附件无法一一匹配，已暂停保存或打包。请保留原件。')
     for (let i = 0; i < b.length; i++) {
       const target = saved(b[i]).attr(attribute) || ''
       const ref = ($(a[i]).attr(attribute) || $(a[i]).attr('data-src') || '').trim()
@@ -74,7 +74,7 @@ export function references(s, d) {
           key = refkey(ref)
         ensure(
           ref && m && (!files.has(key) || files.get(key).id === id),
-          '本篇资源引用有歧义或缺失，暂不覆盖或打包。'
+          '图片或附件引用不完整，检查链接后再保存或打包。'
         )
         files.set(key, { ...m, relative: localPath(ref) })
       } else if (notePath.test(target) && ref) notes.set(refkey(ref), target)
@@ -85,9 +85,9 @@ export function references(s, d) {
 export async function draft(s, d, source) {
   ensure(
     d.editable && typeof source === 'string' && Buffer.byteLength(source) <= 4 * 1024 * 1024,
-    '仅支持编辑 4 MiB 以内的文本笔记。'
+    '只能编辑文本笔记，正文不能超过 4 MiB。'
   )
-  ensure(!privateRoute.test(source), '请保留源码中的相对路径，不要写入私库接口地址。')
+  ensure(!privateRoute.test(source), '请使用相对路径引用文件，移除正文中的内部接口地址。')
   const { files, notes } = references(s, d)
   const used = new Set()
   const result = await render(
@@ -121,14 +121,14 @@ function findVersion(s, id, value) {
             'SELECT CAST(source AS BLOB) source,body,plain,attention,saved FROM writing_history WHERE doc=? AND version=?'
           )
           .get(id, value)
-  ensure(v, '这一版不存在。')
+  ensure(v, '找不到所选版本，请重新打开版本历史。')
   v.source = Buffer.from(v.source).toString('utf8')
   return v
 }
 function conflict(res) {
   return res
     .status(409)
-    .json({ error: '这篇笔记已有新版本，未覆盖。请先复制或下载你的草稿，重新打开最新版本后再合并。' })
+    .json({ error: '笔记已有新版本，本次修改未保存。请先复制或下载草稿，再打开最新版本合并修改。' })
 }
 function persist(s, d, change, kind, res) {
   checkSpace(s.dir)
@@ -162,13 +162,13 @@ export function addEdition(s, id, kind, change) {
     .run(id, kind, iso(), change.source, change.body, change.plain, change.attention).lastInsertRowid
 }
 export function archiveFor(s, d) {
-  ensure(!privateRoute.test(d.source), '源码含私库地址，请先检查引用。')
+  ensure(!privateRoute.test(d.source), '源码中包含内部地址，请检查文中链接。')
   const { files } = references(s, d)
   const archive = new JSZip(),
     paths = new Set()
   const local = [...files.values()].filter((x) => x.relative)
   const depth = Math.max(0, ...local.map((m) => (m.relative.match(/^(\.\.\/)+/)?.[0].length || 0) / 3))
-  ensure(depth <= 64, '相对路径过深，无法安全打包。')
+  ensure(depth <= 64, '引用的文件路径层级过多，请缩短路径后再打包。')
   const root = '正文/'.repeat(depth),
     mdName = root + safeName(d.title) + '.md'
   paths.add(mdName.toLowerCase())
@@ -179,11 +179,11 @@ export function archiveFor(s, d) {
       !out.startsWith('/') &&
         out.split('/').every((p) => p && p !== '.' && p !== '..' && !/[\\:\x00-\x1f]/.test(p)) &&
         !paths.has(out.toLowerCase()),
-      '压缩包内存在受限或冲突路径，已取消导出。'
+      '有文件路径被占用或不允许使用，未生成压缩包。'
     )
     paths.add(out.toLowerCase())
     const disk = path.join(s.dir, 'media', m.id)
-    ensure(lstatSync(disk, { throwIfNoEntry: false })?.isFile(), '有附件缺失，未生成不完整压缩包。')
+    ensure(lstatSync(disk, { throwIfNoEntry: false })?.isFile(), '缺少附件，已停止打包。请检查原始文件。')
     archive.file(
       out,
       Readable.from(
@@ -240,7 +240,7 @@ export function installWriting(api, s) {
     if (req.body?.version !== d.version) return conflict(res)
     const source = req.body.source
     if (d.source === source) return res.json({ changed: false })
-    ensure(typeof source === 'string' && source.trim(), '正文不能为空。')
+    ensure(typeof source === 'string' && source.trim(), '请填写笔记正文后再保存。')
     const change = await draft(s, d, source)
     if (change.removed && req.body.confirmRemoved !== true)
       return res.json({ removed: change.removed, changed: false })
@@ -249,8 +249,8 @@ export function installWriting(api, s) {
   api.get(base + '/export/:format', async (req, res) => {
     const d = current(req),
       fmt = req.params.format
-    ensure(d.source && !privateRoute.test(d.source), '没有可安全导出的 Markdown 源码。')
-    ensure(fmt === 'md' || fmt === 'zip', '不支持此导出格式。')
+    ensure(d.source && !privateRoute.test(d.source), '这篇笔记暂时无法导出为 Markdown。')
+    ensure(fmt === 'md' || fmt === 'zip', '请选择 Markdown 或 ZIP 格式。')
     const zip = fmt === 'zip' ? archiveFor(s, d) : null
     res.set('Content-Security-Policy', "default-src 'none'; sandbox")
     res.attachment(safeName(d.title) + '.' + fmt)

@@ -24,8 +24,8 @@
 }
 .settings-tabs button[aria-pressed='true'] {
   font-weight: 650;
-  color: var(--teal);
-  border-color: var(--teal);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 #modal.mcp-open {
   width: min(640px, 95vw);
@@ -36,7 +36,7 @@
 .mcp-settings summary {
   cursor: pointer;
   font-size: 13px;
-  color: var(--teal);
+  color: var(--accent);
   width: fit-content;
 }
 .mcp-settings button:not(.primary, .outline) {
@@ -60,14 +60,14 @@
   display: flex;
 }
 .mc-endpoint {
-  background: #eff6f1;
+  background: #efeff6;
   padding: 13px 15px;
   border-radius: 12px;
   margin: 14px 0 8px;
 }
 .mc-endpoint b {
   font-size: 12px;
-  color: var(--teal);
+  color: var(--accent);
 }
 .mc-endpoint code {
   display: block;
@@ -77,9 +77,9 @@
 .mc-endpoint button,
 .mc-guide button {
   flex-shrink: 0;
-  color: var(--teal);
+  color: var(--accent);
   background: white;
-  box-shadow: 0 1px 2px #1930220f;
+  box-shadow: 0 1px 2px #1919300f;
   border: 1px solid var(--line);
 }
 .mc-guide {
@@ -87,7 +87,7 @@
   font-size: 13px;
 }
 .mc-guide pre {
-  background: #f6f8f7;
+  background: #f6f6f8;
   padding: 12px 14px;
   white-space: pre-wrap;
   font-size: 12px;
@@ -111,7 +111,7 @@
 .mc-start svg {
   width: 30px;
   height: 30px;
-  color: var(--teal);
+  color: var(--accent);
   margin-bottom: 5px;
 }
 .mc-grant {
@@ -128,15 +128,15 @@
   border-radius: 20px;
   padding: 2px 9px;
   color: var(--muted);
-  background: #f1f3f2;
+  background: #f1f1f3;
 }
 .mc-state.live {
-  color: #15624d;
-  background: #e1f3e8;
+  color: #18166a;
+  background: #e1e1f3;
 }
 .mc-rights {
   font-size: 13px;
-  color: #455a53;
+  color: #45455a;
   margin: 6px 0;
 }
 .mc-writes {
@@ -211,7 +211,7 @@
   margin-left: auto;
 }
 .mcp-settings label.tick:hover {
-  background: #f5f9f6;
+  background: #f5f5f9;
 }
 #mcForm > b {
   display: block;
@@ -242,13 +242,13 @@
 }
 .mc-ready {
   justify-content: start;
-  color: var(--teal);
+  color: var(--accent);
 }
 #mcOnce {
   font-family: monospace;
 }
 .mc-feedback:not(:empty) {
-  color: var(--teal);
+  color: var(--accent);
   margin: 12px 0;
   font-size: 13px;
 }

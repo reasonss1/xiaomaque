@@ -17,7 +17,7 @@ import { installOutline, snapshot, treeForBook } from './outline.mjs'
 import { installWriting, visibleNote } from './writing.mjs'
 import { installMcp, installKeyAdmin } from './mcp.mjs'
 if (!existsSync(authPath)) {
-  console.error('小麻雀尚未初始化。请先运行 npm run setup，或检查 XMQ_HOME。')
+  console.error('找不到小麻雀的配置。首次使用请运行 npm run setup，已有笔记请检查 XMQ_HOME。')
   process.exit(1)
 }
 const { origin, secure, port, secrets, projects } = loadConfig()
@@ -48,7 +48,7 @@ app.use((req, res, next) => {
 installMcp(app, s, origin, work)
 app.use((req, res, next) => {
   if (!['HEAD', 'GET'].includes(req.method) && (req.get('origin') !== origin || req.get('x-library') !== '1'))
-    return res.status(403).json({ error: '请从笔记库页面操作。' })
+    return res.status(403).json({ error: '请回到小麻雀网页再试一次。' })
   next()
 })
 app.use((req, res, next) => {
@@ -107,19 +107,20 @@ const loginLimit = rateLimit({
   windowMs: 600000,
   limit: 15,
   skipSuccessfulRequests: true,
-  message: { error: '尝试过多，请稍后重试。' },
+  message: { error: '登录次数已达上限，请稍等片刻再登录。' },
 })
 const passhash = () => s.get('passhash') || secrets.hash
 api.post('/login', loginLimit, async (req, res) => {
   const pw = req.body?.pass
   if (typeof pw !== 'string' || Buffer.byteLength(pw) > 72 || !(await bcrypt.compare(pw, passhash())))
-    return res.status(401).json({ error: '密码不正确，请重试。' })
+    return res.status(401).json({ error: '密码不匹配，请重新输入。' })
   await new Promise((ok, fail) => req.session.regenerate((e) => (e ? fail(e) : ok())))
   req.session.owner = s.get('passrev') || 'first'
   res.json({ ok: true })
 })
 api.use((req, res, next) => {
-  if (req.session.owner !== (s.get('passrev') || 'first')) return res.status(401).json({ error: '请登录。' })
+  if (req.session.owner !== (s.get('passrev') || 'first'))
+    return res.status(401).json({ error: '请先登录笔记库。' })
   next()
 })
 installWriting(api, s)
@@ -130,8 +131,8 @@ api.post('/logout', (req, res) =>
 api.post('/password', loginLimit, async (req, res) => {
   const { old, pass } = req.body
   if (typeof old !== 'string' || typeof pass !== 'string' || pass.length < 12 || Buffer.byteLength(pass) > 72)
-    throw new InputError('密码至少 12 个字符，最长 72 字节。')
-  if (!(await bcrypt.compare(old, passhash()))) throw new InputError('原密码不正确。')
+    throw new InputError('请使用至少 12 个字符的密码，总长度不能超过 72 字节。')
+  if (!(await bcrypt.compare(old, passhash()))) throw new InputError('原密码不匹配，请检查后再试。')
   s.put('passhash', await bcrypt.hash(pass, 12))
   req.session.owner = randomBytes(24).toString('hex')
   s.put('passrev', req.session.owner)
@@ -165,7 +166,7 @@ const outlineUpload = multer({
 api.post('/tree', (req, res, next) => {
   idle()
   outlineUpload(req, res, (e) => {
-    if (e) return next(new InputError('请单独选择一份不超过 2 MiB 的目录索引。'))
+    if (e) return next(new InputError('请单独上传一个目录文件，大小不能超过 2 MiB。'))
     try {
       idle()
       res.json(installOutline(s, req.file?.buffer))
@@ -177,7 +178,7 @@ api.post('/tree', (req, res, next) => {
 const idOf = (r) => Number.parseInt(r.params.id) || 0
 api.get('/notes/:id', (req, res) => {
   const d = visibleNote(s, req.params.id)
-  if (!d) return res.status(404).json({ error: '找不到这篇笔记。' })
+  if (!d) return res.status(404).json({ error: '未找到这篇笔记，请刷新列表。' })
   delete d.external
   delete d.revision
   delete d.plain
@@ -188,14 +189,14 @@ api.get('/notes/:id', (req, res) => {
 api.post('/notes/:id/layout/reset', (req, res) => {
   const id = idOf(req),
     version = req.body?.arrangement
-  if (!Number.isSafeInteger(version) || version < 1) throw new InputError('请选择要恢复的整理记录。')
+  if (!Number.isSafeInteger(version) || version < 1) throw new InputError('需要指定要恢复的整理版本。')
   const done = s.db
     .prepare(
       `INSERT INTO doc_layout(doc,saved) SELECT id,? FROM library_docs
   WHERE id=? AND arrangement=? AND arranged=1`
     )
     .run(new Date().toISOString(), id, version)
-  if (!done.changes) return res.status(409).json({ error: '目录已变化，请刷新后重试。' })
+  if (!done.changes) return res.status(409).json({ error: '目录已经更新，请刷新页面后重试。' })
   res.json({ ok: true })
 })
 api.post('/notes/:id', (req, res) => {
@@ -206,7 +207,7 @@ api.post('/notes/:id', (req, res) => {
       projects.some((p) => p.id === project) ||
       s.db.prepare('SELECT 1 FROM docs WHERE id=? AND project=?').get(idOf(req), project))
   if (typeof flag !== 'boolean' || typeof memo !== 'string' || memo.length > 8000 || !validProject)
-    throw new InputError('请核对整理信息。')
+    throw new InputError('整理信息有误，请检查项目、备注和标记。')
   const info = s.db
     .prepare('UPDATE docs SET flag=?,project=?,memo=? WHERE id=?')
     .run(+flag, project, memo, idOf(req))
@@ -222,7 +223,7 @@ api.get('/media/:id', (req, res) => {
   return res.sendFile(id, { root: path.join(s.dir, 'media'), cacheControl: false })
 })
 const idle = () => {
-  if (work.busy()) throw new InputError('正在运行导入任务，请稍后操作。')
+  if (work.busy()) throw new InputError('当前正在导入笔记，请等导入结束后再操作。')
 }
 api.post(
   '/upload',
@@ -237,7 +238,7 @@ api.post(
     const clear = () => files.forEach((f) => rmSync(f.path, { force: true }))
     try {
       idle()
-      if (!files.length) throw new InputError('请选择导出文件。')
+      if (!files.length) throw new InputError('请先选中要导入的文件。')
       const info = files.map((f) => ({
         name: Buffer.from(f.originalname, 'latin1').toString('utf8'),
         path: f.path,
@@ -268,7 +269,7 @@ api.post('/connect', async (req, res) => {
   const actual = String(token).trim() || existing?.token
   const user = await verify(actual)
   idle()
-  if (existing && +existing.userId !== +user.id) throw new InputError('当前是另一个账号，请先断开旧连接。')
+  if (existing && +existing.userId !== +user.id) throw new InputError('账号与现有连接不同，请先断开原账号。')
   const c = {
     token: actual,
     login: user.login,
@@ -282,7 +283,7 @@ api.post('/connect', async (req, res) => {
 })
 api.post('/sync', async (req, res) => {
   const c = await s.credentials()
-  if (!c) throw new InputError('请先连接语雀。')
+  if (!c) throw new InputError('请在「语雀同步」中连接账号。')
   res.json({ id: run(c) })
 })
 api.post('/disconnect', async (req, res) => {
@@ -303,9 +304,10 @@ async function schedule() {
 setInterval(() => schedule().catch(() => {}), 60000).unref()
 app.use((e, req, res, next) => {
   if (res.headersSent) return res.destroy()
-  if (e?.type === 'entity.too.large') return res.status(413).json({ error: '内容过大，无法处理本次请求。' })
+  if (e?.type === 'entity.too.large')
+    return res.status(413).json({ error: '提交的内容超出大小限制，请缩小后重试。' })
   const err =
-    e instanceof multer.MulterError ? '上传超出限制。每批最多 100 个文件，单文件不超过 512 MB。' : problem(e)
+    e instanceof multer.MulterError ? '请分批上传，每次最多 100 个文件，每个不超过 512 MiB。' : problem(e)
   res.status(400).json({ error: err })
 })
 app.listen(port, '127.0.0.1', () => console.log('小麻雀已启动，打开 ' + origin + '/library/'))

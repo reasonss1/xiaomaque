@@ -19,7 +19,7 @@
 }
 #markdownEditor .cm-content {
   padding: 24px 24px 55vh;
-  caret-color: var(--teal);
+  caret-color: var(--accent);
 }
 #composer[data-mode='live'] .cm-content {
   font:
@@ -48,7 +48,7 @@
 }
 #markdownEditor .block-quote {
   padding-left: 14px;
-  border-left: 3px solid var(--teal);
+  border-left: 3px solid var(--accent);
   color: var(--muted);
 }
 #markdownEditor .block-code {
@@ -93,7 +93,7 @@
   opacity: 1;
 }
 #markdownEditor :is(.block-grip, .grid-reset):is(:hover, :focus-visible) {
-  color: var(--teal);
+  color: var(--accent);
   background: var(--pale);
 }
 #markdownEditor .block-moving * {
@@ -103,7 +103,7 @@
 .block-drop {
   position: fixed;
   height: 3px;
-  background: var(--teal);
+  background: var(--accent);
   border-radius: 2px;
   pointer-events: none;
   z-index: 5;
@@ -161,7 +161,7 @@
   padding: 0 12px;
   background: Canvas;
   color: CanvasText;
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .grid-width,
@@ -183,7 +183,7 @@
 }
 .grid-width:hover,
 .grid-height:hover {
-  background: var(--teal);
+  background: var(--accent);
   background-clip: content-box;
 }
 .grid-width:hover {

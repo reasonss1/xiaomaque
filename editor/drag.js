@@ -61,7 +61,7 @@ export class Grip extends WidgetType {
     return this.from === other.from
   }
   toDOM(view) {
-    const grip = element('button', 'block-grip', '拖动整块 · 按 Alt + ↑ / ↓ 上下移动')
+    const grip = element('button', 'block-grip', '拖动此处移动内容，也可按 Alt + ↑ 或 ↓')
     grip.type = 'button'
     grip.contentEditable = 'false'
     const getBlocks = () => {

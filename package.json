@@ -2,7 +2,8 @@
   "name": "xiaomaque",
   "version": "0.4.0",
   "private": true,
-  "description": "小麻雀，就是来替代语雀的。",
+  "description": "小麻雀是可自托管的 Markdown 个人笔记库，支持导入 Yuque Exporter 导出包，按知识库授权 AI。",
+  "author": "闲鱼王 <reasonss@qq.com>",
   "type": "module",
   "engines": {
     "node": ">=22.16.0"

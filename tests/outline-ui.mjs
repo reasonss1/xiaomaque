@@ -75,7 +75,7 @@ async function main() {
   assert.equal(await sel('#zipName').innerText(), parts[2])
   await photo('paused')
   await click('#zipResume')
-  await sel('#zipState:has-text("全部导入完成")').waitFor({ timeout: 89000 })
+  await sel('#zipState:has-text("所有压缩包已导入")').waitFor({ timeout: 89000 })
   assert.equal(maxOngoing, 1)
   assert.deepEqual(sent, [[1], [2], [3], ...parts.slice(2).map((_, i) => [i + 3])])
   assert.equal((await readApi('overview')).total, 418)
