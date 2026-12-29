@@ -268,7 +268,13 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       toast('有新版本，已刷新笔记，请重新打开历史。')
       return
     }
-    const labels = { latest: '当前来源', manual: '手动保存', restore: '历史恢复', source: '先前来源' }
+    const labels = {
+      latest: '当前来源',
+      manual: '手动保存',
+      mcp: 'MCP 保存',
+      restore: '历史恢复',
+      source: '先前来源',
+    }
     const summary = (row) =>
       labels[row.kind] +
       (row.version === 'source' ? '' : ' #' + row.version) +

@@ -33,6 +33,18 @@ export function store(dir, key) {
     source TEXT NOT NULL, body TEXT NOT NULL, plain TEXT NOT NULL, attention TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS history_doc ON writing_history(doc,version DESC);
+  CREATE TABLE IF NOT EXISTS local_books(book TEXT PRIMARY KEY,created TEXT NOT NULL);
+  CREATE VIEW IF NOT EXISTS library_books AS
+    SELECT book,count(id) AS n FROM (SELECT book,id FROM docs UNION ALL SELECT book,NULL FROM local_books) GROUP BY book;
+  CREATE TABLE IF NOT EXISTS doc_layout(
+    event INTEGER PRIMARY KEY,doc INTEGER NOT NULL REFERENCES docs(id),title TEXT,folder TEXT,tags TEXT,saved TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS layout_doc ON doc_layout(doc,event DESC);
+  CREATE TABLE IF NOT EXISTS mcp_activity(
+    id INTEGER PRIMARY KEY,client TEXT NOT NULL,action TEXT NOT NULL,book TEXT NOT NULL,
+    doc INTEGER,edition INTEGER,created TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS mcp_editions ON mcp_activity(edition) WHERE edition IS NOT NULL;
   CREATE VIEW IF NOT EXISTS reading_docs AS
    SELECT d.id,d.external,d.origin,d.book,d.folder,d.title,d.tags,d.kind,d.url,d.revision,d.imported,d.flag,d.project,d.memo,
     coalesce(w.source,d.source) AS source,coalesce(w.body,d.body) AS body,coalesce(w.plain,d.plain) AS plain,
@@ -40,6 +52,14 @@ export function store(dir, key) {
     coalesce(w.version,0) AS edition
    FROM docs d LEFT JOIN writing_history w ON w.version=(
     SELECT v.version FROM writing_history v WHERE v.doc=d.id AND v.kind<>'source' ORDER BY v.version DESC LIMIT 1);
+  CREATE VIEW IF NOT EXISTS library_docs AS
+   SELECT d.id,d.external,d.origin,d.book,coalesce(l.folder,d.folder) AS folder,
+     coalesce(l.title,d.title) AS title,coalesce(l.tags,d.tags) AS tags,
+     d.kind,d.url,d.revision,d.imported,d.flag,d.project,d.memo,d.source,d.body,d.plain,d.attention,d.modified,d.edition,
+     coalesce(l.event,0) AS arrangement,l.folder IS NOT NULL AS moved,l.title IS NOT NULL AS renamed,
+     l.title IS NOT NULL OR l.folder IS NOT NULL OR l.tags IS NOT NULL AS arranged
+   FROM reading_docs d LEFT JOIN doc_layout l ON l.event=(
+    SELECT event FROM doc_layout WHERE doc=d.id ORDER BY event DESC LIMIT 1);
   CREATE TRIGGER IF NOT EXISTS archive_prior_import BEFORE UPDATE OF source,body ON docs
    WHEN (OLD.source<>NEW.source OR OLD.body<>NEW.body)
    BEGIN
@@ -126,10 +146,10 @@ export function store(dir, key) {
       args.push(term)
     }
     const where = parts.length ? ' WHERE ' + parts.join(' AND ') : ''
-    const total = db.prepare('SELECT count(*) n FROM reading_docs' + where).get(...args).n
+    const total = db.prepare('SELECT count(*) n FROM library_docs' + where).get(...args).n
     const rows = db
       .prepare(
-        'SELECT id,book,folder,title,modified,flag,project,kind,attention,substr(plain,1,140) summary FROM reading_docs' +
+        'SELECT id,book,folder,title,modified,flag,project,kind,attention,substr(plain,1,140) summary FROM library_docs' +
           where +
           ' ORDER BY modified DESC,id DESC LIMIT 60 OFFSET ?'
       )
@@ -142,7 +162,7 @@ export function store(dir, key) {
         "SELECT count(*) total, count(*) FILTER(WHERE flag=1) flagged, count(*) FILTER(WHERE attention<>'') attention, count(*) FILTER(WHERE kind='小记') short FROM reading_docs"
       )
       .get()
-    counts.books = db.prepare('SELECT book, count(*) n FROM docs GROUP BY book ORDER BY book').all()
+    counts.books = db.prepare('SELECT book,n FROM library_books ORDER BY book').all()
     counts.projects = db
       .prepare("SELECT project,count(*) n FROM docs WHERE project<>'' GROUP BY project")
       .all()

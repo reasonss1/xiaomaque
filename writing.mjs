@@ -18,7 +18,7 @@ const privateRoute = /(?:^|[<(\s"'])\/library\/(?:api\/|#external=)/im
 export function visibleNote(s, id) {
   const field = String(id).startsWith('file:') ? 'external' : 'id'
   const d = s.db
-    .prepare('SELECT *,CAST(source AS BLOB) AS rawBytes FROM reading_docs WHERE ' + field + '=?')
+    .prepare('SELECT *,CAST(source AS BLOB) AS rawBytes FROM library_docs WHERE ' + field + '=?')
     .get(id)
   if (!d) return
   // node:sqlite TEXT retrieval stops at embedded NULs; decode the complete UTF-8 instead.
@@ -141,11 +141,7 @@ function persist(s, d, change, kind, res) {
     }
     const changed = current.source !== change.source || current.body !== change.body
     if (changed) {
-      s.db
-        .prepare(
-          'INSERT INTO writing_history(doc,kind,saved,source,body,plain,attention) VALUES(?,?,?,?,?,?,?)'
-        )
-        .run(d.id, kind, iso(), change.source, change.body, change.plain, change.attention)
+      addEdition(s, d.id, kind, change)
     }
     s.db.exec('COMMIT')
     return res.json({ changed })
@@ -160,6 +156,11 @@ const safeName = (title) =>
     .trim()
     .slice(0, 100)
     .replace(/[. ]+$/, '') || '笔记'
+export function addEdition(s, id, kind, change) {
+  return s.db
+    .prepare('INSERT INTO writing_history(doc,kind,saved,source,body,plain,attention) VALUES(?,?,?,?,?,?,?)')
+    .run(id, kind, iso(), change.source, change.body, change.plain, change.attention).lastInsertRowid
+}
 export function archiveFor(s, d) {
   ensure(!privateRoute.test(d.source), '源码含私库地址，请先检查引用。')
   const { files } = references(s, d)
@@ -204,7 +205,8 @@ export function installWriting(api, s) {
     const d = current(req)
     const rows = s.db
       .prepare(
-        'SELECT version,kind,saved,length(CAST(source AS BLOB)) AS bytes FROM writing_history WHERE doc=? ORDER BY version DESC'
+        `SELECT version,CASE WHEN EXISTS(SELECT 1 FROM mcp_activity WHERE edition=w.version)
+   THEN 'mcp' ELSE kind END AS kind,saved,length(CAST(source AS BLOB)) AS bytes FROM writing_history w WHERE doc=? ORDER BY version DESC`
       )
       .all(d.id)
     const original = s.db

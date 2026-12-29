@@ -15,6 +15,7 @@ import { uploadFiles } from './import-files.mjs'
 import { isImage } from './content.mjs'
 import { installOutline, snapshot, treeForBook } from './outline.mjs'
 import { installWriting, visibleNote } from './writing.mjs'
+import { installMcp, installKeyAdmin } from './mcp.mjs'
 if (!existsSync(authPath)) {
   console.error('小麻雀尚未初始化。请先运行 npm run setup，或检查 XMQ_HOME。')
   process.exit(1)
@@ -41,6 +42,11 @@ app.use((req, res, next) => {
     'Content-Security-Policy':
       "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   })
+  next()
+})
+// MCP uses its own scoped bearer keys. The web UI retains session and origin checks.
+installMcp(app, s, origin, work)
+app.use((req, res, next) => {
   if (!['HEAD', 'GET'].includes(req.method) && (req.get('origin') !== origin || req.get('x-library') !== '1'))
     return res.status(403).json({ error: '请从笔记库页面操作。' })
   next()
@@ -108,6 +114,7 @@ api.use((req, res, next) => {
   next()
 })
 installWriting(api, s)
+installKeyAdmin(api, s)
 api.post('/logout', (req, res) =>
   req.session.destroy(() => res.clearCookie(cookieName, { path: '/library/' }).json({ ok: true }))
 )
@@ -129,7 +136,16 @@ api.get('/overview', async (req, res) => {
   if (bookOrder)
     stats.books.sort((a, b) => (bookOrder.get(a.book) ?? Infinity) - (bookOrder.get(b.book) ?? Infinity))
   for (const item of stats.books) item.scope = hash('book\0' + item.book)
-  res.json({ ...stats, linked, connection, projects, history: s.history(), running: work.busy() })
+  const mcpRevision = s.db.prepare('SELECT coalesce(max(id),0) AS n FROM mcp_activity').get().n
+  res.json({
+    ...stats,
+    linked,
+    connection,
+    projects,
+    mcpRevision,
+    history: s.history(),
+    running: work.busy(),
+  })
 })
 api.get('/notes', (req, res) => res.json(s.list(req.query)))
 api.get('/tree', (req, res) => res.json(treeForBook(s, req.query.book)))
@@ -157,7 +173,21 @@ api.get('/notes/:id', (req, res) => {
   delete d.revision
   delete d.plain
   d.trail = snapshot(s)?.trails.get(d.id)
+  d.mcpEdition = !!(d.edition && s.db.prepare('SELECT 1 FROM mcp_activity WHERE edition=?').get(d.edition))
   res.json(d)
+})
+api.post('/notes/:id/layout/reset', (req, res) => {
+  const id = idOf(req),
+    version = req.body?.arrangement
+  if (!Number.isSafeInteger(version) || version < 1) throw new InputError('请选择要恢复的整理记录。')
+  const done = s.db
+    .prepare(
+      `INSERT INTO doc_layout(doc,saved) SELECT id,? FROM library_docs
+  WHERE id=? AND arrangement=? AND arranged=1`
+    )
+    .run(new Date().toISOString(), id, version)
+  if (!done.changes) return res.status(409).json({ error: '目录已变化，请刷新后重试。' })
+  res.json({ ok: true })
 })
 api.post('/notes/:id', (req, res) => {
   const { flag, project, memo } = req.body

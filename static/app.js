@@ -1,4 +1,5 @@
 import { createWriting } from './writing.js'
+import { settingsTabs, showMcp } from './mcp.js'
 const $ = (s) => document.querySelector(s)
 const icon = (id) => `<svg aria-hidden="true"><use href="icons.svg#${id}"></use></svg>`
 const esc = (s) =>
@@ -251,6 +252,7 @@ async function refresh(reload = false) {
       reload ||
       (prior?.running && !overview.running) ||
       prior?.total !== overview.total ||
+      prior?.mcpRevision !== overview.mcpRevision ||
       (!overview.running && prior?.history[0]?.id !== job?.id)
     )
       await loadList(selected?.id)
@@ -373,7 +375,7 @@ async function read(id, open = true, keep = false) {
  ${writing.controls(d)}</div>
  <article><nav class="folder crumbs" aria-label="所在目录">${icon('folder')}${breadcrumb(d)}</nav>
  <h1>${esc(d.title)}</h1>
- <div class="meta">${d.edition ? '手动版本 · ' : ''}${esc(d.origin)} · ${esc(d.kind)} · ${date(d.modified, true)}
+ <div class="meta">${d.mcpEdition ? 'MCP 版本 · ' : d.edition ? '手动版本 · ' : ''}${esc(d.origin)} · ${esc(d.kind)} · ${date(d.modified, true)}
  ${/^https:\/\/www\.yuque\.com\//.test(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noreferrer noopener">语雀打开 ${icon('arrow-up-right')}</a>` : ''}</div>
  ${d.tags ? '<p class="tags">' + icon('tags') + esc(d.tags) + '</p>' : ''}
  ${d.attention ? '<div class="warn">' + icon('circle-alert') + esc(d.attention) + '</div>' : ''}
@@ -449,15 +451,22 @@ function openModal(name) {
   const d = selected,
     c = overview.connection
   active = name
+  dialog.classList.toggle('mcp-open', name === 'mcp')
   $('#modalTitle').textContent = {
     import: '导入笔记',
     projects: '全部项目',
     sync: '语雀同步',
-    account: '修改后台密码',
+    account: '设置',
+    mcp: '设置',
     edit: '整理笔记',
     history: '导入记录',
   }[name]
   $('#error').textContent = ''
+  if (name === 'mcp') {
+    if (!dialog.open) dialog.showModal()
+    showMcp({ panel, dialog, esc, api, icon, date, overview })
+    return
+  }
   if (name === 'projects') {
     const projects = projectCatalog()
     panel.innerHTML = `<div class="memo">${projectGuide} 项目只由你手动关联。</div>
@@ -536,13 +545,16 @@ function openModal(name) {
   ${primary(c ? '保存并同步' : '验证并开始同步')}</form>
   ${c ? '<button class="link danger" id="disconnect">断开连接并清除令牌</button>' : ''}`
   if (name === 'account')
-    panel.innerHTML = `<form>
+    panel.innerHTML =
+      settingsTabs('account') +
+      `<form>
  <label>原密码<input required type="password" id="old" autocomplete="current-password"></label>
  <label>新密码<input type="password" id="new" autocomplete="new-password" minlength="12" required placeholder="至少 12 个字符"></label>
  <label>再次输入新密码<input type="password" id="confirm" autocomplete="new-password" required></label>
- <small>修改成功后，其他设备将需要重新登录。</small>${primary('更新密码')}</form>`
+ <small>修改成功后，其他设备将需要重新登录。已签发的 MCP Key 需单独撤销。</small>${primary('更新密码')}</form>`
   if (name === 'edit')
     panel.innerHTML = `<form><h3>${esc(d.title)}</h3>
+ ${d.arranged ? '<button type="button" id="resetLayout" class="link">恢复整理前的标题、目录和标签</button>' : ''}
  ${checkbox('queue', '加入待整理', d.flag)}
  <label>关联项目<select id="project"><option value="">暂不关联</option>${projectCatalog()
    .map((p) => `<option value="${esc(p.id)}" ${d.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)
@@ -551,6 +563,22 @@ function openModal(name) {
  <small>仅自己可见。关联项目不会修改公开页面。</small>${primary('保存整理信息')}</form>`
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
+  if (name === 'edit' && d.arranged)
+    $('#resetLayout').onclick = async () => {
+      if (!confirm('恢复这篇文档的来源标题、目录和标签？正文、项目和备注保持不变。')) return
+      try {
+        await api('notes/' + d.id + '/layout/reset', { arrangement: d.arrangement })
+        dialog.close()
+        clearTimeout(queryTimer)
+        search.value = ''
+        page = 0
+        await refresh(true)
+        if (selected?.id !== d.id) await read(d.id, true)
+        toast('已恢复来源标题、目录和标签')
+      } catch (e) {
+        onError(e)
+      }
+    }
   const form = panel.querySelector('form')
   if (form)
     form.onsubmit = async (e) => {

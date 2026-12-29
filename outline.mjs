@@ -154,6 +154,64 @@ function resolve(s, nodes, strict) {
   }
 }
 
+// Project local changes onto the in-memory tree only. Keep a moved parent's
+// old node as a directory for its children. No imported IDs or edges are rewritten.
+function applyLayout(s, tree) {
+  for (const [book, nodes] of tree.outlines) {
+    const local = s.db
+      .prepare(
+        `SELECT id,title,folder,moved,renamed,origin FROM library_docs
+    WHERE book=? AND (moved OR renamed OR origin IN ('MCP 新建','私库新建')) ORDER BY id`
+      )
+      .all(book)
+    if (!local.length) continue
+    const overrides = new Map(local.map((r) => [r.id, r]))
+    const parents = new Set(nodes.map((r) => r.parent))
+    const kept = []
+    for (const n of nodes) {
+      const row = overrides.get(n.id)
+      if (row?.moved) {
+        if (parents.has(n.key)) kept.push({ ...n, id: null })
+        continue
+      }
+      if (row?.renamed) n.name = row.title
+      overrides.delete(n.id)
+      kept.push(n)
+    }
+    const byKey = new Map(kept.map((n) => [n.key, n]))
+    for (const node of kept) {
+      if (!node.id) continue
+      const trail = []
+      for (let p = node.parent; p !== null; p = byKey.get(p).parent) trail.unshift(byKey.get(p).name)
+      tree.trails.set(node.id, trail)
+    }
+    const created = new Map()
+    for (const row of overrides.values()) {
+      // Unindexed imported notes still use the existing path tree.
+      if (!row.moved && !['MCP 新建', '私库新建'].includes(row.origin)) continue
+      const trail = row.folder ? row.folder.split(' / ') : []
+      let parent = null
+      for (const name of trail) {
+        const ref = JSON.stringify([parent, name])
+        if (created.has(ref)) {
+          parent = created.get(ref)
+          continue
+        }
+        const possible = kept.filter((n) => n.parent === parent && n.name === name && n.id === null)
+        if (possible.length === 1) parent = possible[0].key
+        else {
+          const key = 'local:f:' + kept.length
+          kept.push({ key, parent, name, id: null })
+          parent = key
+        }
+        created.set(ref, parent)
+      }
+      kept.push({ key: 'local:d:' + row.id, parent, name: row.title, id: row.id })
+      tree.trails.set(row.id, trail)
+    }
+    tree.outlines.set(book, kept)
+  }
+}
 const cache = new WeakMap()
 export function snapshot(s) {
   const revision = s.db.prepare('SELECT total_changes() AS n').get().n
@@ -161,6 +219,7 @@ export function snapshot(s) {
   if (existing?.revision === revision) return existing.value
   const data = s.get(key)
   const value = data ? resolve(s, JSON.parse(data), false) : null
+  if (value) applyLayout(s, value)
   cache.set(s, { revision, value })
   return value
 }
@@ -174,7 +233,7 @@ export function installOutline(s, buffer) {
 export function treeForBook(s, book) {
   must(typeof book === 'string' && book.length > 0 && book.length <= 512, '请先选择知识库。')
   const rows = s.db
-    .prepare('SELECT id,title,folder,flag,attention FROM reading_docs WHERE book=? ORDER BY id')
+    .prepare('SELECT id,title,folder,flag,attention FROM library_docs WHERE book=? ORDER BY id')
     .all(book)
   return { rows, nodes: snapshot(s)?.outlines.get(book) || [] }
 }

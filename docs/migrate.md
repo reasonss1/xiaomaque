@@ -87,6 +87,10 @@ yuque_export.zip
 
 如果语雀知识库设置中有导出选项，可以下载[语雀知识库包](https://github.com/alswl/yuque2markdown)。在「导入笔记」直接选 `.lakebook` 即可，不用先解包或安装转换器。导入后同样核对目录、附件和特殊文档。请避免对同一个库混用湖文件、Markdown 和接口同步，三种来源的匹配方式不同。
 
+## 搬完后让 AI 查笔记
+
+如果只需要让 AI 查阅已经导入的内容，直接在小麻雀选择「设置 → MCP 授权」，给客户端签发独立 Key 即可。无需再连接语雀。详见 [MCP 接入指南](mcp.md)。
+
 ## 连接语雀单向同步
 
 1. 依照[语雀官方工具说明](https://github.com/yuque/yuque-open-cli/blob/main/README.zh-CN.md)查看账号能否创建个人访问令牌。给账号信息、知识库、文档及所需的小记授予读取权限。无需写入权限。
