@@ -1,4 +1,4 @@
-// Run on loopback with a disposable library. Time the same click on both editor generations.
+// Run on loopback with a disposable library. Time a page reload through automatic editor startup.
 import { createInstance } from '../tests/instance.mjs'
 import { chromium } from 'playwright'
 import JSZip from 'jszip'
@@ -45,28 +45,24 @@ try {
     await new Promise((ok) => setTimeout(ok, 120))
     await r.continue()
   })
+  // Count from navigation to a ready inline editor, including note retrieval.
   const timings = []
-  for (const pause of [0, 750, 750, 750, 750, 750]) {
+  for (let i = 0; i < 6; i++) {
     await p.reload({ waitUntil: 'domcontentloaded' })
-    await p.waitForSelector('#writeNote')
-    if (pause) await p.waitForTimeout(pause)
     const ms = await p.evaluate(async () => {
-      const t = performance.now()
-      document.querySelector('#writeNote').click()
       while (!document.querySelector('#saveNote:enabled')) {
         await new Promise(requestAnimationFrame)
-        if (performance.now() - t > 4500) throw Error('timeout')
+        if (performance.now() > 10000) throw Error('timeout')
       }
       await new Promise(requestAnimationFrame)
-      return Math.round(performance.now() - t)
+      return Math.round(performance.now())
     })
     timings.push(ms)
-    await p.click('#cancelNote')
   }
   console.log(
-    'Browser: 100 tables, 120ms extra per vendor js, click-to-save-enabled-plus-frame in ms',
+    'Browser: 100 tables, 120ms extra per vendor script, reload to save-enabled plus frame (ms)',
     timings,
-    'median warmed',
+    'median of last five',
     timings.slice(1).sort((a, b) => a - b)[2],
     'loaded',
     new Set(sizes)

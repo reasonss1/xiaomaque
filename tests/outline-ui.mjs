@@ -64,6 +64,13 @@ async function main() {
       ongoing--
     }
   })
+  // These scenarios exercise the reader. Switch to it using the visible toolbar.
+  async function readMode(target) {
+    const button = page.locator('#composer[data-automatic][open] #cancelNote')
+    await page.locator(target).first().or(button).first().waitFor()
+    if (await button.isVisible()) await button.click()
+    await wait(target)
+  }
   await page.goto(root)
   await fill('#pass', password)
   await click('#auth .primary')
@@ -87,7 +94,7 @@ async function main() {
   assert.equal(await page.locator('.tree-body .directory:has-text("重名")').count(), 1)
   assert.equal(await page.locator('.tree-body [data-id]:has-text("重名")').count(), 2)
   await click('.tree-body [data-id]:has-text("第一章")')
-  await wait('article h1:has-text("第一章")')
+  await readMode('article h1:has-text("第一章")')
   const patchPath = await sel('article a:has-text("下载补丁")').getAttribute('href')
   const patch = await page.request.get(origin + patchPath)
   assert.equal(patch.status(), 200)
@@ -99,7 +106,7 @@ async function main() {
   await click('#levels')
   await click('[data-fold="open"]')
   await click('.tree-body [data-id]:has-text("最后一层")')
-  await wait('article h1:has-text("最后一层")')
+  await readMode('article h1:has-text("最后一层")')
   assert.equal(await page.locator('.crumbs button').count(), 6)
   await photo('tree')
   await click('#levels')
@@ -113,7 +120,7 @@ async function main() {
   await wait('.tree-body')
   await fill('#search', '最后一层')
   await wait('.card:has-text("最后一层")')
-  await wait('article h1:has-text("最后一层")')
+  await readMode('article h1:has-text("最后一层")')
   await click('.crumbs button:has-text("五级")')
   await wait('.tree-body .chosen:visible')
   assert.equal(await sel('#search').inputValue(), '')
@@ -147,7 +154,7 @@ async function main() {
   // The TITLE nodes are in book 1, appearing after the last DOC in book 3.
   const noteLabel = '.node-label span:text-is("文档 200")'
   await click(noteLabel)
-  await wait('article h1:text-is("文档 200")')
+  await readMode('article h1:text-is("文档 200")')
   const r = await page.evaluate(() => {
     window.chosenArticle = document.querySelector('article')
     const el = document.querySelector('#reader')
@@ -187,7 +194,7 @@ async function main() {
   assert.equal(gets, 0)
   await fill('#search', '文档 200')
   await wait('.card:has-text("文档 200")')
-  await wait('article h1:text-is("文档 200")')
+  await readMode('article h1:text-is("文档 200")')
   await page.waitForTimeout(240)
   gets = 0
   await page.evaluate(() => {
@@ -204,7 +211,7 @@ async function main() {
   await click('[data-fold="close"]')
   await page.waitForTimeout(280)
   await page.reload()
-  await wait('article h1:text-is("文档 200")')
+  await readMode('article h1:text-is("文档 200")')
   assert.equal(await page.locator('.tree-body ul[data-group]:visible').count(), 0)
   assert.equal(await sel('#reader').evaluate((el) => el.scrollTop), 522)
   await click('#levels')
@@ -215,7 +222,7 @@ async function main() {
   await click('[data-fold="close"]')
   await click('#nav button:has-text("示例库1")')
   await wait('.tree-title:has-text("示例库1")')
-  await wait('article h1:text-is("文档 200")')
+  await readMode('article h1:text-is("文档 200")')
   assert.equal(await page.locator('.tree-body ul[data-group]:visible').count(), 7)
   await photo('focused')
   console.log(
@@ -223,12 +230,12 @@ async function main() {
   )
 
   await click('.node-label:has-text("分支测试")')
-  await wait('article h1:has-text("分支测试")')
+  await readMode('article h1:has-text("分支测试")')
   await click('.node-label:has-text("最后一层")')
-  await wait('.crumbs button:has-text("目录 / 三级")')
+  await readMode('.crumbs button:has-text("目录 / 三级")')
   assert.equal(await page.locator('.crumbs button').count(), 6)
   await page.setViewportSize({ width: 390, height: 844 })
-  await wait('article h1:has-text("最后一层")')
+  await readMode('article h1:has-text("最后一层")')
   await photo('phone')
   await page.evaluate(() => (document.querySelector('#reader').scrollTop = 472))
   await click('.mobile-locate button')
@@ -241,7 +248,7 @@ async function main() {
   await wait('.tree-body .chosen:visible')
   await photo('phone-tree')
   await click('.node-label:has-text("第一章")')
-  await wait('article h1:has-text("第一章")')
+  await readMode('article h1:has-text("第一章")')
   await click('#back')
   await wait('.tree-body')
   assert.equal((await readApi('overview')).total, 418)

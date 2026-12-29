@@ -62,7 +62,7 @@ try {
   const current = async () => (await api('notes/' + id)).source
   assert.equal(await current(), source)
   const open = async () => {
-    await click('#writeNote')
+    await $('#composer.direct-edit[open]').waitFor()
     await $('#saveNote:enabled').waitFor()
     await $('.grid-table').waitFor()
     await page.evaluate(async () => {
@@ -92,6 +92,30 @@ try {
   await page.goto(root)
   await open()
   assert.equal(await text(), raw)
+  await page.keyboard.type('draft')
+  assert((await text()).includes('draft'))
+  page.once('dialog', (d) => d.dismiss())
+  await click('#nav [data-idx]')
+  assert((await text()).includes('draft'))
+  await click('[data-command=undo]')
+  assert.equal(await text(), raw)
+  const pane = async (name) => (await box(name)).width
+  const widthBefore = await pane('#composer')
+  await click('#toggle-sidebar')
+  await $('#sidebar').waitFor({ state: 'hidden' })
+  assert((await pane('#composer')) > widthBefore + 180)
+  await click('#toggle-notes')
+  await $('#notes').waitFor({ state: 'hidden' })
+  assert((await pane('#composer')) > widthBefore + 460)
+  await page.reload()
+  await open()
+  assert.equal(await $('#sidebar').isVisible(), false)
+  assert.equal(await $('#notes').isVisible(), false)
+  await click('#toggle-sidebar')
+  await click('#toggle-notes')
+  await $('#notes').waitFor()
+  await $('#sidebar').waitFor()
+  assert.equal(await pane('#composer'), widthBefore)
   assert.equal(await $('.grid-table td').innerText(), '甲|乙')
   const w = (await box('.grid-table th')).width,
     h = (await box('.grid-table td')).height
@@ -100,6 +124,11 @@ try {
   assert.equal(await text(), raw)
   await drag(col, -95, 0)
   const resized = await text()
+  await click('#toggle-notes')
+  await click('#toggle-sidebar')
+  await click('#toggle-notes')
+  await click('#toggle-sidebar')
+  assert.equal(await text(), resized)
   assert.match(resized, /<!--xmq-grid:/)
   assert.equal(resized.replace(/<!--xmq-grid:.*-->\n/, ''), raw)
   const near = (a, b) => assert(Math.abs(a - b) < 3, `${a} expected near ${b}`)
@@ -165,6 +194,10 @@ try {
       document.querySelector('.grid-block .grid-scroll')?.scrollWidth >
       document.querySelector('.grid-block .grid-scroll')?.clientWidth
   )
+  await click('#editorBack')
+  await $('#notes').waitFor()
+  await click('#notes .card')
+  await open()
   await click('#saveNote')
   assert.equal((await api('notes/' + id + '/history')).rows.length, 2)
   assert.deepEqual(errors, [])

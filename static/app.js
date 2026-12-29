@@ -45,7 +45,7 @@ const writing = createWriting({
   onError,
   afterSave: async (id) => {
     clearTimeout(queryTimer)
-    search.value = ''
+    search.value = previousQuery = ''
     page = 0
     await refresh()
     if (!overview) return
@@ -77,7 +77,7 @@ function lock() {
   dialog.close()
   panel.replaceChildren()
   active = ''
-  search.value = ''
+  search.value = previousQuery = ''
   list.replaceChildren()
   reader.replaceChildren()
   $('#nav').replaceChildren()
@@ -143,6 +143,7 @@ $('#auth').onsubmit = async (e) => {
   }
 }
 $('#logout').onclick = async () => {
+  if (!writing.leave()) return
   try {
     await api('logout', {})
     lock()
@@ -153,7 +154,13 @@ $('#logout').onclick = async () => {
 $('#menu').onclick = () => shell.classList.add('menu')
 $('#shade').onclick = () => shell.classList.remove('menu')
 addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]') || shell.hidden) return
+  if (
+    document.querySelector('dialog:modal') ||
+    shell.hidden ||
+    e.defaultPrevented ||
+    e.target.closest('#composer')
+  )
+    return
   if (e.key === 'Escape' && $('#levelMenu:not([hidden])')) {
     toggleLevels(false)
     $('#levels').focus({ preventScroll: true })
@@ -165,7 +172,13 @@ addEventListener('keydown', (e) => {
     search.focus()
   }
 })
+let previousQuery = ''
 search.oninput = () => {
+  if (!writing.leave()) {
+    search.value = previousQuery
+    return
+  }
+  previousQuery = search.value
   clearTimeout(queryTimer)
   shell.classList.remove('reading')
   queryTimer = setTimeout(() => {
@@ -188,6 +201,7 @@ const projectName = (id) =>
   id ||
   ''
 function showFilter(f, label) {
+  if (!writing.leave()) return
   saveView()
   clearTimeout(queryTimer)
   asList = false
@@ -195,7 +209,7 @@ function showFilter(f, label) {
   filter = f
   title = label
   page = 0
-  search.value = ''
+  search.value = previousQuery = ''
   $('#crumb').textContent = title
   rememberBook()
   nav()
@@ -268,6 +282,7 @@ async function refresh(reload = false) {
   }
 }
 async function loadList(wanted, depth) {
+  if (!writing.leave()) return
   saveView()
   const current = ++listVer
   readVer++
@@ -325,7 +340,7 @@ list.onclick = (e) => {
   const b = e.target.closest('button')
   if (!b) return
   if (b.dataset.exportId) return writing.exportNote(+b.dataset.exportId)
-  if (b.hasAttribute('data-locate')) return selected && locate(selected)
+  if (b.hasAttribute('data-locate')) return selected && (!mobile() || writing.leave()) && locate(selected)
   if (b.id === 'levels') return toggleLevels($('#levelMenu').hidden)
   if (b.dataset.fold && treeData) {
     toggleLevels(false)
@@ -335,8 +350,9 @@ list.onclick = (e) => {
     return
   }
   if (b.dataset.mode) {
+    if (!writing.leave()) return
     clearTimeout(queryTimer)
-    search.value = ''
+    search.value = previousQuery = ''
     page = 0
     asList = b.dataset.mode === 'list'
     return loadList(selected?.id).catch(onError)
@@ -346,6 +362,7 @@ list.onclick = (e) => {
   if (b.hasAttribute('data-all-notes')) return showFilter({}, '全部笔记')
   if (b.dataset.id) read(b.dataset.id).catch(onError)
   if (b.dataset.page) {
+    if (!writing.leave()) return
     page += Number(b.dataset.page)
     loadList().catch(onError)
   }
@@ -363,11 +380,14 @@ async function read(id, open = true, keep = false) {
     readVer++
     markSelection(selected.id)
     shell.classList.add('reading')
+    writing.activate(selected)
     return
   }
+  if (!writing.leave()) return
   const v = ++readVer
   const d = await api('notes/' + encodeURIComponent(id))
   if (v !== readVer || !overview) return
+  if (!writing.leave()) return
   selected = d
   markSelection(d.id)
   if (open) shell.classList.add('reading')
@@ -574,7 +594,7 @@ function openModal(name) {
         await api('notes/' + d.id + '/layout/reset', { arrangement: d.arrangement })
         dialog.close()
         clearTimeout(queryTimer)
-        search.value = ''
+        search.value = previousQuery = ''
         page = 0
         await refresh(true)
         if (selected?.id !== d.id) await read(d.id, true)
@@ -977,7 +997,7 @@ function locate(d, depth = 0) {
   title = d.book
   page = 0
   asList = false
-  search.value = ''
+  search.value = previousQuery = ''
   $('#crumb').textContent = title
   rememberBook()
   if (local) {

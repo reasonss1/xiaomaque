@@ -1,3 +1,4 @@
+@import url('./workspace.css');
 /* Reader actions */
 #reader {
   container: reader / inline-size;

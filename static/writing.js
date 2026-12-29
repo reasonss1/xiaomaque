@@ -1,3 +1,4 @@
+import { installWorkspace } from './workspace.js'
 import { layoutTables } from './table-layout.js'
 let editorReady
 function loadEditor() {
@@ -53,7 +54,29 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     targets = [],
     tocMode = 'heading',
     jump = null
-  const busy = () => editor.open || versions.open || exports.open
+  const panes = installWorkspace({ $, reader, editor, leave })
+  let savedId, readingId
+  async function showSaved(id, book) {
+    savedId = id
+    try {
+      await afterSave(id, book)
+    } finally {
+      savedId = undefined
+    }
+  }
+  function activate(d) {
+    if (!d?.editable || d.id === savedId || current !== d || !panes.visible() || editor.open) return
+    if (readingId !== d.id) openEditor(d, true).catch(onError)
+  }
+  function leave() {
+    if (!editor.open) return true
+    if (saving) return false
+    cm?.flush()
+    if (dirty() && !confirm('退出会丢失刚才的修改。放弃修改吗？')) return false
+    finishEditor()
+    return true
+  }
+  const busy = () => versions.open || exports.open || (editor.open && (!cm || saving || dirty()))
   try {
     sticky = sessionStorage.getItem('xiaomaque-hide-toc') !== 'yes'
   } catch {}
@@ -195,6 +218,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
    <button id="showOutline" title="查看文章各节标题" aria-label="本文目录" aria-controls="pageToc">${icon('list-tree')}</button></div>`
   }
   function attach(d) {
+    if (current?.id !== d.id) readingId = null
     current = d
     tocMode = 'heading'
     $('#showOutline').onclick = () => setToc(toc.hidden, true)
@@ -207,6 +231,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     $('#exportNote').onclick = () => exportNote(d.id)
     buildToc()
     setToc(!narrow.matches && sticky)
+    activate(d)
   }
   async function exportNote(id) {
     const task = ++run
@@ -277,7 +302,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     const data = await api('notes/' + d.id + '/history')
     if (run !== task) return
     if (data.version !== d.version) {
-      await afterSave(d.id)
+      await showSaved(d.id)
       toast('笔记刚刚更新了，请再打开一次「版本历史」。')
       return
     }
@@ -367,7 +392,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       try {
         const result = await api('notes/' + d.id + '/restore', { target: picker.value, version: d.version })
         versions.close()
-        await afterSave(d.id)
+        await showSaved(d.id)
         toast(result.changed ? '已将所选内容另存为新版' : '内容相同，未新增版本')
       } catch (e) {
         if (versions.open) versions.querySelector('.error').textContent = e.message
@@ -422,17 +447,24 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     editing = false
     saving = false
     editor.close()
+    panes.unmount()
     editor.replaceChildren()
   }
   function cancel() {
     if (saving) return
-    if (!dirty() || confirm('退出会丢失刚才的修改。放弃修改吗？')) finishEditor()
+    const id = editing?.id
+    if (leave()) readingId = id
   }
   editor.oncancel = (e) => {
     e.preventDefault()
     cancel()
   }
   editor.onkeydown = (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault()
+      cancel()
+      return
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       e.stopPropagation()
@@ -471,7 +503,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       if (!editor.open || editing !== d) return
       finishEditor()
       toast(result.changed ? '修改已保存' : '与已保存的版本相同')
-      await afterSave(d.id)
+      await showSaved(d.id)
     } catch (e) {
       if (!editor.open) {
         onError(e)
@@ -532,7 +564,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       b.setAttribute('aria-pressed', String(target === b.dataset.view))
     if (cm && target !== 'preview') {
       cm.setLive(target === 'live')
-      cm.focus()
+      if (panes.focus()) cm.focus()
     }
     if (target === 'split' || target === 'preview') preview()
   }
@@ -540,8 +572,9 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     if (editor.open && editor.dataset.mode === 'split' && matchMedia('(max-width:760px)').matches)
       mode('write')
   })
-  async function openEditor(d) {
+  async function openEditor(d, automatic = false) {
     if (editor.open || !d.editable) return
+    readingId = null
     const task = ++run
     editing = d
     const options = ['正文', '一级标题', '二级标题', '三级标题', '四级标题', '五级标题', '六级标题']
@@ -560,7 +593,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     $('#cancelNote').onclick = cancel
     $('#saveNote').onclick = save
     $('#saveDraft').onclick = () => downloadCopy(draftValue())
-    editor.showModal()
+    panes.mount(automatic)
     $('#renderDraft').onclick = (e) => {
       if (e.target.closest('a')) e.preventDefault()
     }
@@ -600,5 +633,5 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       showError(e.message)
     }
   }
-  return { lock, clear, attach, controls, exportNote, busy }
+  return { lock, clear, attach, controls, exportNote, busy, leave, activate }
 }

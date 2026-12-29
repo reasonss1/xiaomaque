@@ -1,0 +1,148 @@
+.pane-edge {
+  position: relative;
+  flex: 0 0 0;
+  width: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.pane-edge button {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  width: 22px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--muted);
+}
+.pane-edge button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateX(1px) rotate(45deg);
+}
+.pane-edge button[aria-expanded='false'] {
+  transform: translate(0, -50%);
+  border-left: 0;
+  border-radius: 0 12px 12px 0;
+  color: var(--accent);
+  background: var(--side);
+}
+.pane-edge button[aria-expanded='false']::before {
+  transform: translateX(-1px) rotate(225deg);
+}
+.pane-edge button:is(:hover, :focus-visible) {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--pale);
+}
+.pane-edge button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#notes[hidden] + .edge-notes,
+#editorBack {
+  display: none;
+}
+@media (min-width: 1000px) {
+  #shell[data-folded-sidebar] #sidebar {
+    display: none;
+  }
+  #shell[data-folded-sidebar][data-folded-notes] #toggle-sidebar {
+    top: calc(50% - 40px);
+  }
+  #shell[data-folded-sidebar][data-folded-notes] #toggle-notes {
+    top: calc(50% + 40px);
+  }
+}
+@media (min-width: 761px) {
+  #shell[data-folded-notes] #notes {
+    display: none;
+  }
+}
+@media (max-width: 999px) {
+  .edge-sidebar {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .edge-notes {
+    display: none;
+  }
+  #composer #editorBack {
+    display: inline-flex;
+    white-space: nowrap;
+    padding: 4px;
+  }
+  #shell:not(.reading) #composer.direct-edit {
+    display: none;
+  }
+}
+#workspace {
+  position: relative;
+}
+#workspace[data-writing] > :is(#pageToc, #outlineShade) {
+  display: none;
+}
+/* Keep the reader laid out so saved reading positions remain valid. */
+#workspace[data-writing] > #reader {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+#workspace > #composer.direct-edit[open] {
+  position: relative;
+  inset: auto;
+  margin: 0;
+  width: auto;
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  align-self: stretch;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: auto;
+  container-type: inline-size;
+}
+#composer.direct-edit .writeTitle {
+  padding: 10px 16px;
+}
+#composer.direct-edit .writeTitle button {
+  white-space: nowrap;
+}
+@container (max-width:760px) {
+  #composer.direct-edit .writeTitle {
+    gap: 5px;
+    padding: 8px;
+  }
+  #composer.direct-edit .writeTitle button {
+    padding-inline: 9px;
+  }
+  #composer.direct-edit .block-tip {
+    display: none;
+  }
+  #composer.direct-edit #formatting button span {
+    display: none;
+  }
+}
+@media print {
+  .pane-edge {
+    display: none;
+  }
+}

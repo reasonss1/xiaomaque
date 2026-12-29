@@ -219,6 +219,7 @@ export async function changes({
   await page.fill('#search', '已整理')
   await wait('#notes .card[data-id="' + moved.doc_id + '"]')
   await click('#notes .card[data-id="' + moved.doc_id + '"]')
+  await click('#cancelNote')
   await wait('#reader .tags')
   await click('[data-open=edit]')
   await wait('#resetLayout')
