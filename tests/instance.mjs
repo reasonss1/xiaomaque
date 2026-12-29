@@ -13,7 +13,8 @@ export async function createInstance() {
   const port = probe.address().port
   await new Promise((resolve) => probe.close(resolve))
 
-  const dir = mkdtempSync(join(tmpdir(), 'xiaomaque-'))
+  // Match the hidden directory used by a default installation (~/.xiaomaque).
+  const dir = mkdtempSync(join(tmpdir(), '.xiaomaque-'))
   const origin = 'http://127.0.0.1:' + port
   const env = { ...process.env, XMQ_HOME: dir, XMQ_PORT: String(port), XMQ_ORIGIN: origin }
   let server

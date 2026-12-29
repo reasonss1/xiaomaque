@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInstance } from './instance.mjs'
+import { createFiles } from './fixtures.mjs'
 
 test('首次安装、拒绝重新初始化、登录及重启后保留笔记', async (t) => {
   const instance = await createInstance()
@@ -39,6 +40,8 @@ test('首次安装、拒绝重新初始化、登录及重启后保留笔记', as
 
   const data = new FormData()
   data.append('files', new Blob(['## 初次记录\n\n窗外的麻雀。']), '周记.md')
+  await createFiles(dir)
+  data.append('files', new Blob([readFileSync(join(dir, '自然手记.zip'))]), '自然手记.zip')
   const imported = await fetch(route('upload'), {
     method: 'POST',
     headers: { ...headers, Origin: origin, 'X-Library': '1' },
@@ -53,12 +56,22 @@ test('首次安装、拒绝重新初始化、登录及重启后保留笔记', as
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   assert.equal(latest.history[0].id, job.id)
-  assert.equal(latest.history[0].added, 1)
+  assert.equal(latest.history[0].added, 3)
   await stop()
   await start()
-  const second = await (
-    await fetch(route('notes?q=' + encodeURIComponent('麻雀')), { headers: await login() })
-  ).json()
+  const session = { headers: await login() }
+  const second = await (await fetch(route('notes?q=' + encodeURIComponent('窗外')), session)).json()
   assert.equal(second.total, 1)
   assert.equal(second.rows[0].title, '周记')
+
+  await t.test('默认隐藏目录中的图片在登录后可读', async () => {
+    const results = await (await fetch(route('notes?q=' + encodeURIComponent('河边')), session)).json()
+    const note = await (await fetch(route('notes/' + results.rows[0].id), session)).json()
+    const image = origin + note.body.match(/<img src="([^"]+)"/)[1]
+    assert.equal((await fetch(image)).status, 401)
+    const res = await fetch(image, session)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('content-type'), 'image/png')
+    assert((await res.arrayBuffer()).byteLength > 0)
+  })
 })

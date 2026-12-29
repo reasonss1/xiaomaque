@@ -180,7 +180,7 @@ api.get('/media/:id', (req, res) => {
   if (isImage(item.mime)) res.type(item.mime)
   else res.attachment(item.filename).type('application/octet-stream')
   res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
-  return res.sendFile(path.join(s.dir, 'media', id), { cacheControl: false })
+  return res.sendFile(id, { root: path.join(s.dir, 'media'), cacheControl: false })
 })
 const idle = () => {
   if (work.busy()) throw new InputError('正在运行导入任务，请稍后操作。')
