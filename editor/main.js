@@ -1,3 +1,4 @@
+import { shortcuts } from './shortcuts.js'
 import { visualLink, removeStyle } from './visual.js'
 import { EditorState, Compartment } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
@@ -82,7 +83,7 @@ function format(view, command, live) {
   }
 }
 
-export function create(parent, { source, nonce, change }) {
+export function create(parent, { source, nonce, change, save }) {
   const mode = new Compartment(),
     lock = new Compartment()
   let live = true
@@ -114,9 +115,11 @@ export function create(parent, { source, nonce, change }) {
       }),
     ],
   })
+  const helpers = shortcuts(view, { format: (id) => format(view, id, live), save, live: () => live })
   const original = view.state.doc
   view.dispatch({ selection: { anchor: 0 } })
   return {
+    shortcuts: helpers.show,
     format: (command) => format(view, command, live),
     getValue: () => view.state.doc.toString(),
     dirty: () =>
@@ -128,6 +131,7 @@ export function create(parent, { source, nonce, change }) {
     historySize: () => ({ undo: undoDepth(view.state), redo: redoDepth(view.state) }),
     setLive(on) {
       if (live === on) return
+      helpers.close()
       live = on
       view.dispatch({ effects: mode.reconfigure(on ? liveBlocks : syntaxHighlighting(markdownTheme)) })
     },
@@ -138,7 +142,10 @@ export function create(parent, { source, nonce, change }) {
       view.requestMeasure()
       view.focus()
     },
-    destroy: () => view.destroy(),
+    destroy() {
+      helpers.destroy()
+      view.destroy()
+    },
   }
 }
 export const viewFor = (node) => EditorView.findFromDOM(node)

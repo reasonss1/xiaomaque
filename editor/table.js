@@ -1,8 +1,9 @@
+import { gridTools } from './grid-tools.js'
 import { renderCell, cellInput } from './visual.js'
 import { WidgetType } from '@codemirror/view'
 import { applyLayout, gridLimits } from '../static/table-layout.js'
 import { element, Grip, trackPointer, transact } from './drag.js'
-import { escapeCell } from './markdown.js'
+import { escapeCell, splitCells } from './markdown.js'
 
 function size(value, axis) {
   const [min, max] = gridLimits[axis]
@@ -115,10 +116,14 @@ export class Grid extends WidgetType {
       input.focus()
       input.select()
     }
+    const align = splitCells(view.state.doc.line(view.state.doc.lineAt(block.content).number + 1).text).map(
+      ({ text }) => (text.endsWith(':') ? (text.startsWith(':') ? 'center' : 'right') : 'left')
+    )
     for (const [r, row] of rows.entries()) {
       const tr = table.insertRow()
       for (const [c, data] of row.entries()) {
         const cell = document.createElement(r ? 'td' : 'th')
+        cell.style.textAlign = align[c]
         tr.append(cell)
         renderCell(cell, view.state, data)
         cell.onpointerdown = (e) => {
@@ -150,6 +155,7 @@ export class Grid extends WidgetType {
       }
     }
     if (block.layout) applyLayout(table, block.layout)
+    gridTools(view, wrap, table, this, layout)
     return wrap
   }
 }

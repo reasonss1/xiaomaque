@@ -99,9 +99,9 @@ You can also upload a `.lakebook` archive directly. For recurring imports, a rea
 
 - **Choose a theme** using the palette icon in the sidebar. [Preview the six themes](docs/images/themes.png) or follow your system with separate light and dark choices.
 - **Search** titles, text, tags, paths and private remarks. Jump from a result to its folder.
-- **Manage notebooks** from the sidebar. Create, pin or restore a notebook, and move individual notes to a different notebook or folder. Pinned notebooks come first, followed by those you open most often.
+- **Manage notebooks** from the sidebar. Create, pin or restore a notebook, and move a note to a different notebook or folder directly from the document tree. Pinned notebooks come first, followed by those you open most often.
 - **Group related notes** from different notebooks under [one project](docs/guide.md#添加项目) without moving them.
-- **Edit** the [formatted page](docs/images/live.png) directly. Paste Markdown to see headings, lists and tables immediately. Drag paragraphs or resize tables in place. Use the toolbar’s **…** menu to inspect the source or preview. Press Ctrl + S or ⌘ + S to save. Restoring a version adds a new entry to the history.
+- **Edit** the [formatted page](docs/images/live.png) directly. Paste Markdown to see headings, lists and tables immediately. Click the title to rename a note. Click the six dots beside a paragraph for block actions or drag to reorder. Use the table controls to resize columns. Open **…** to search for shortcuts, inspect the source or preview. Press Ctrl + S or ⌘ + S to save. Restoring a version adds a new entry to the history.
 - **Export a note** as Markdown, download a ZIP with locally saved files referenced by relative paths, or print to PDF.
 
 <details>

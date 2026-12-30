@@ -131,21 +131,38 @@ function conflict(res) {
     .status(409)
     .json({ error: '笔记已有新版本，本次修改未保存。请先复制或下载草稿，再打开最新版本合并修改。' })
 }
-function persist(s, d, change, kind, res) {
+// Store the title alongside existing layout overrides, leaving the import intact.
+function rename(s, d, title) {
+  ensure(
+    !s.db
+      .prepare('SELECT 1 FROM library_docs WHERE book=? AND folder=? AND title=? AND id<>?')
+      .get(d.book, d.folder, title, d.id),
+    '同一目录已有这个标题，请换一个名称。'
+  )
+  const layout = s.db
+    .prepare('SELECT folder,tags FROM doc_layout WHERE event=? AND doc=?')
+    .get(d.arrangement, d.id)
+  s.db
+    .prepare('INSERT INTO doc_layout(doc,title,folder,tags,saved) VALUES(?,?,?,?,?)')
+    .run(d.id, title, layout?.folder ?? null, layout?.tags ?? null, iso())
+}
+function persist(s, d, change, kind, res, title) {
   checkSpace(s.dir)
   s.db.exec('BEGIN IMMEDIATE')
   try {
     const current = note(s, d.id)
-    if (current.version !== d.version) {
+    if (current.version !== d.version || current.arrangement !== d.arrangement) {
       s.db.exec('ROLLBACK')
       return conflict(res)
     }
+    const renamed = title !== undefined && title !== current.title
+    if (renamed) rename(s, current, title)
     const changed = current.source !== change.source || current.body !== change.body
     if (changed) {
       addEdition(s, d.id, kind, change)
     }
     s.db.exec('COMMIT')
-    return res.json({ changed })
+    return res.json({ changed: changed || renamed })
   } catch (e) {
     if (s.db.isTransaction) s.db.exec('ROLLBACK')
     throw e
@@ -239,13 +256,27 @@ export function installWriting(api, s) {
   api.post(base + '/write', body, async (req, res) => {
     const d = current(req)
     if (req.body?.version !== d.version) return conflict(res)
-    const source = req.body.source
-    if (d.source === source) return res.json({ changed: false })
+    const { source, title, arrangement } = req.body
+    if (title !== undefined) {
+      ensure(
+        typeof title === 'string' &&
+          title.trim().length > 0 &&
+          title.trim().length <= 300 &&
+          !/[\p{Cc}\p{Cs}]/u.test(title),
+        '标题不能为空或含有控制字符，最多 300 个字符。'
+      )
+      if (arrangement !== d.arrangement) return conflict(res)
+    }
+    const name = title?.trim()
+    if (d.source === source) {
+      if (name === undefined || name === d.title) return res.json({ changed: false })
+      return persist(s, d, d, 'manual', res, name)
+    }
     ensure(typeof source === 'string' && source.trim(), '请填写笔记正文后再保存。')
     const change = await draft(s, d, source)
     if (change.removed && req.body.confirmRemoved !== true)
       return res.json({ removed: change.removed, changed: false })
-    return persist(s, d, change, 'manual', res)
+    return persist(s, d, change, 'manual', res, name)
   })
   api.get(base + '/export/:format', async (req, res) => {
     const d = current(req),

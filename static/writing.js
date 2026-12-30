@@ -426,8 +426,12 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     cm.flush()
     cm.format(command)
   }
+  function titleChanged() {
+    const input = $('#noteTitle')
+    return !!(input && input.value !== input.defaultValue)
+  }
   function dirty() {
-    return !!(editing && cm?.dirty())
+    return !!(editing && cm && (cm.dirty() || titleChanged()))
   }
   function draftValue() {
     const value = cm.getValue()
@@ -472,7 +476,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       cancel()
       return
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
       e.preventDefault()
       e.stopPropagation()
       save()
@@ -491,16 +495,24 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       toast('与已保存的版本相同')
       return
     }
+    const rename = titleChanged()
+      ? { title: $('#noteTitle').value.trim(), arrangement: editing.arrangement }
+      : {}
+    if (rename.title === '') {
+      $('#noteTitle').focus()
+      return showError('请填写笔记标题。')
+    }
     const d = editing,
-      source = draftValue()
+      source = cm.dirty() ? draftValue() : d.source
     saving = true
     showError('')
     cm.setLocked(true)
+    $('#noteTitle').disabled = true
     $('#saveNote').disabled = true
     $('#saveNote').textContent = '正在保存…'
     try {
       const send = (confirmRemoved) =>
-        api('notes/' + d.id + '/write', { source, version: d.version, confirmRemoved })
+        api('notes/' + d.id + '/write', { ...rename, source, version: d.version, confirmRemoved })
       let result = await send(false)
       if (result.removed) {
         if (!confirm('有 ' + result.removed + ' 个图片或附件链接已移除。继续保存并把旧版留在历史记录里吗？'))
@@ -522,6 +534,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       if (cm && editing === d) {
         saving = false
         cm.setLocked(false)
+        $('#noteTitle').disabled = false
         $('#saveNote').disabled = false
         $('#saveNote').textContent = '保存'
       }
@@ -598,8 +611,8 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     editing = d
     const options = ['正文', '一级标题', '二级标题', '三级标题', '四级标题', '五级标题', '六级标题']
     editor.innerHTML = `<div class="writer-wrap">
-   <div class="writeTitle"><div><b>${esc(d.title)}</b><small><span id="writeStatus">正在打开</span></small></div>
-   <button data-open="move" title="移动笔记" aria-label="移动笔记">${icon('move')}<span>移动</span></button>
+   <div class="writeTitle"><div><label class="editable-name"><input id="noteTitle" aria-label="笔记标题" title="点击修改标题" placeholder="输入笔记标题" maxlength="300" autocomplete="off" value="${esc(d.title)}">${icon('pencil')}</label><small><span id="writeStatus">正在打开</span></small></div>
+   <button data-open="move" title="移动到其他知识库或目录" aria-label="移动笔记">${icon('move')}<span>移动</span></button>
    <button id="cancelNote">取消</button><button class="primary" id="saveNote" title="保存这次修改（Ctrl + S 或 ⌘ + S）" disabled>保存</button></div>
    <div class="writeBar"><div id="formatting" role="toolbar" aria-label="格式工具">
    <select id="headingLevel" aria-label="设置段落标题" title="选择正文或标题级别"><option disabled selected value="">段落样式</option>${options.map((x, i) => `<option value="h${i}">${x}</option>`).join('')}</select>
@@ -608,6 +621,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     <button id="backToText" type="button">返回正文</button>
     <button id="editorMore" type="button" aria-label="更多编辑选项" title="更多编辑选项" aria-expanded="false" aria-controls="viewChoices">${icon('ellipsis')}</button>
     <div id="viewChoices" hidden>
+     <button id="showShortcuts" type="button">快捷键 <small>?</small></button>
      <button data-view="live">编辑正文</button>
      <button data-view="preview">完整预览</button>
      <button data-view="write">Markdown 源码</button>
@@ -617,8 +631,26 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
    <div id="writeError" hidden role="alert"></div>
    <div class="editorArea"><div id="markdownEditor"></div>
     <div id="renderDraft"><b>预览</b><div class="warn" hidden></div><div class="prose"></div></div></div>
-   <footer><span id="writeCount"></span><span class="block-tip">拖动左侧圆点换位置，拖动表格边线改尺寸</span><button id="saveDraft" hidden>下载草稿</button><span>修改只保存到小麻雀</span></footer>
+   <footer><span id="writeCount"></span><span class="block-tip">点击左侧六点打开菜单，拖动可移动内容</span><button id="saveDraft" hidden>下载草稿</button><span>修改只保存到小麻雀</span></footer>
    </div>`
+    const nameInput = $('#noteTitle')
+    if (nameInput) {
+      nameInput.oninput = status
+      nameInput.onkeydown = (e) => {
+        if (e.isComposing) return
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          cm?.focus()
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          nameInput.value = nameInput.defaultValue
+          status()
+          cm?.focus()
+        }
+      }
+    }
     $('#cancelNote').onclick = cancel
     $('#saveNote').onclick = save
     $('#saveDraft').onclick = () => downloadCopy(draftValue())
@@ -631,6 +663,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       if (!editor.open || task !== run || editing !== d) return
       cm = create($('#markdownEditor'), {
         source: normalize(d.source),
+        save,
         nonce: document.querySelector('script[src="app.js"]').nonce,
         change() {
           previewSeq++
@@ -651,6 +684,10 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
         e.target.value = ''
       }
       $('#editorMore').onclick = () => showViews($('#viewChoices').hidden)
+      $('#showShortcuts').onclick = () => {
+        showViews(false)
+        cm.shortcuts()
+      }
       $('#backToText').onclick = () => mode('live')
       $('#viewChoices').onclick = (e) => {
         const b = e.target.closest('[data-view]')

@@ -1,3 +1,4 @@
+import { openBlockMenu } from './block-menu.js'
 import { isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { WidgetType } from '@codemirror/view'
@@ -61,7 +62,7 @@ export class Grip extends WidgetType {
     return this.from === other.from
   }
   toDOM(view) {
-    const grip = element('button', 'block-grip', '拖动此处移动内容，也可按 Alt + ↑ 或 ↓')
+    const grip = element('button', 'block-grip', '点击打开内容块菜单，拖动移动，也可按 Alt + ↑ 或 ↓')
     grip.type = 'button'
     grip.contentEditable = 'false'
     const getBlocks = () => {
@@ -71,6 +72,15 @@ export class Grip extends WidgetType {
       const items = blocks(state.doc, tree)
       const index = items.findIndex((b) => b.from === this.from && b.movable)
       if (index >= 0) return { items, index }
+    }
+    grip.setAttribute('aria-expanded', 'false')
+    let dragged = false
+    grip.onclick = (e) => {
+      e.stopPropagation()
+      e.preventDefault()
+      if (dragged && e.detail) return
+      const data = getBlocks()
+      if (data) openBlockMenu(view, grip, data)
     }
     grip.onkeydown = (e) => {
       if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
@@ -87,6 +97,7 @@ export class Grip extends WidgetType {
       if (e.button !== 0) return
       e.preventDefault()
       e.stopPropagation()
+      dragged = false
       const data = getBlocks()
       if (!data) return
       const { items, index } = data
@@ -109,6 +120,7 @@ export class Grip extends WidgetType {
             line.hidden = true
             return
           }
+          dragged = true
           const rect = view.scrollDOM.getBoundingClientRect()
           if (ev.clientY < rect.top + 25) view.scrollDOM.scrollTop -= 22
           if (ev.clientY > rect.bottom - 25) view.scrollDOM.scrollTop += 22
@@ -129,6 +141,7 @@ export class Grip extends WidgetType {
           line.style.width = Math.max(0, rect.width - 55) + 'px'
         },
         (commit) => {
+          if (!commit) dragged = true
           line.remove()
           view.dom.classList.remove('block-moving')
           if (commit) transact(view, reorder(view.state.doc, items, index, before))

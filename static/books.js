@@ -118,6 +118,7 @@ export function bookDialog({ name, item, note, overview, panel, api, esc, icon, 
         (b.book !== note.book ? `<small>${access(b)}</small>` : '')
   }
   $('#moveBook').onchange = async () => {
+    $('#moveFolder').value = target()?.book === note.book ? note.folder : ''
     preview()
     const b = target()
     const list = $('#folderChoices')

@@ -124,6 +124,7 @@ export function renderText(state, from, to, decos, atomic, covered) {
   function afterSpace(pos) {
     return pos + Number(/[ \t]/.test(doc.sliceString(pos, pos + 1)))
   }
+  const tags = []
   syntaxTree(state).iterate({
     from,
     to,
@@ -140,6 +141,20 @@ export function renderText(state, from, to, decos, atomic, covered) {
           if (end < 0) break
           hide(a + pos, a + end + 3, { comment: true })
           pos = end + 3
+        }
+        return false
+      }
+      if (name === 'HTMLTag') {
+        const tag = /^<(\/?)(u|mark|sup|sub)>$/.exec(doc.sliceString(a, b))
+        if (!tag) return false
+        if (!tag[1]) tags.push({ name: tag[2], from: a, start: b })
+        else if (tags.at(-1)?.name === tag[2]) {
+          const pair = { ...tags.pop(), end: a, to: b }
+          if (pair.start < a && doc.lineAt(pair.start).number === doc.lineAt(a).number) {
+            hide(pair.from, pair.start, { pair, opening: true })
+            hide(pair.end, pair.to, { pair, opening: false })
+            mark('inline-' + pair.name, pair.start, a)
+          }
         }
         return false
       }

@@ -434,6 +434,7 @@ async function loadList(wanted, depth) {
 list.onclick = (e) => {
   const b = e.target.closest('button')
   if (!b) return
+  if (b.dataset.moveId) return moveArticle(+b.dataset.moveId, b)
   if (b.dataset.exportId) return writing.exportNote(+b.dataset.exportId)
   if (b.hasAttribute('data-locate')) return selected && (!mobile() || writing.leave()) && locate(selected)
   if (b.id === 'levels') return toggleLevels($('#levelMenu').hidden)
@@ -497,7 +498,7 @@ async function read(id, open = true, keep = false, fromLink = false) {
   const scroll = keep ? reader.scrollTop : 0
   reader.innerHTML = `<div class="tools"><button class="back" title="返回笔记列表" id="back">${icon('arrow-left')} 列表</button><span class="mobile-locate">${locator()}</span>
  <button title="${d.flag ? '移出待整理' : '加入待整理'}" aria-label="${d.flag ? '移出待整理' : '加入待整理'}" id="flag" class="${d.flag ? 'marked' : ''}">${icon('bookmark')}</button>
- <button data-open="move" title="移动笔记" aria-label="移动笔记">${icon('move')}<span>移动</span></button>
+ <button data-open="move" title="移动到其他知识库或目录" aria-label="移动笔记">${icon('move')}<span>移动</span></button>
  <button data-open="edit" title="添加备注或关联项目">${icon('tags')}<span>整理</span></button>
  ${d.source ? '<button id="source" title="查看原始 Markdown 文本" aria-label="查看源码">' + icon('file-text') + '</button>' : ''}
  ${writing.controls(d)}</div>
@@ -584,10 +585,19 @@ const fetchOption = (c) =>
   checkbox('fetchFiles', '从语雀下载文中引用的图片和附件', c) +
   '<small>开启后，服务器会访问语雀的资源网站。缺少图片的笔记会列在「需核对」中。</small>'
 const primary = (label) => `<button class="primary full" type="submit">${label}</button>`
+async function moveArticle(id, row) {
+  if (writing.busy()) return toast('请先保存当前笔记，再移动文章。')
+  try {
+    const note = await api('notes/' + id)
+    if (row.isConnected && overview && !dialog.open) openModal('move', note)
+  } catch (e) {
+    onError(e)
+  }
+}
 function openModal(name, item) {
   const libraryTitles = { new: '新建知识库', delete: '删除知识库', trash: '知识库回收站', move: '移动笔记' }
   if (Object.hasOwn(libraryTitles, name) && writing.busy()) return toast('请先保存当前笔记，再管理知识库。')
-  const d = selected,
+  const d = name === 'move' && item ? item : selected,
     c = overview?.connection
   active = name
   dialog.classList.toggle('appearance-open', name === 'appearance')
@@ -1023,7 +1033,7 @@ function treeMarkup(nodes) {
             `<button class="node-label" data-id="${doc.id}" title="${label}"><span>${label}</span></button>`
           : `<button class="node-label directory" ${branch ? toggle : 'disabled'} title="${label}">${arrow}<span>${label}</span></button>`
         const more = doc
-          ? `<button class="tree-more" data-export-id="${doc.id}" aria-label="导出此文档" title="下载或打印这篇笔记">${icon('ellipsis')}</button>`
+          ? `<button class="tree-move" data-move-id="${doc.id}" aria-label="移动笔记" title="移动到其他知识库或目录">${icon('folder-up')}</button><button class="tree-more" data-export-id="${doc.id}" aria-label="导出此文档" title="下载或打印这篇笔记">${icon('ellipsis')}</button>`
           : ''
         return `<li><div class="node-row${branch ? '' : ' leaf'}">${contents}${more}</div>${branch ? `<ul data-group="${idx}" ${open ? '' : 'hidden'}>${draw(children, [...parents, idx])}</ul>` : ''}</li>`
       })

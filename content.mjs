@@ -8,6 +8,13 @@ import path from 'node:path'
 const md = new MarkdownIt({ html: true, breaks: true, linkify: false, maxNesting: 32 })
 const exporterMd = new MarkdownIt({ html: true, breaks: true, linkify: false, maxNesting: 32 })
 for (const parser of [md, exporterMd]) {
+  for (const tag of ['th_open', 'td_open']) {
+    parser.renderer.rules[tag] = (tokens, i, options, env, self) => {
+      const align = /^text-align:(left|center|right)$/.exec(tokens[i].attrGet('style'))
+      if (align) tokens[i].attrSet('data-xmq-align', align[1])
+      return self.renderToken(tokens, i, options)
+    }
+  }
   parser.renderer.rules.table_open = (tokens, i, options, env, self) => {
     const prev = tokens[i - 1]
     if (prev?.type === 'html_block' && prev.map[1] === tokens[i].map[0]) {
@@ -168,8 +175,8 @@ const rules = {
     table: ['data-xmq-grid'],
     a: ['href', 'rel', 'target'],
     img: ['src', 'loading', 'alt'],
-    td: ['colspan', 'rowspan'],
-    th: ['colspan', 'rowspan'],
+    td: ['colspan', 'rowspan', 'data-xmq-align'],
+    th: ['colspan', 'rowspan', 'data-xmq-align'],
     code: ['class'],
     ol: ['start'],
   },
