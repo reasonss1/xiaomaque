@@ -142,6 +142,7 @@ try {
     })
     assert(contrast >= 4.5, id + ' ' + contrast)
   }
+  await click('#editorMore')
   await click('[data-view=write]')
   await el('.cm-content').click()
   await page.keyboard.insertText('草稿测试')

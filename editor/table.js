@@ -1,3 +1,4 @@
+import { renderCell, cellInput } from './visual.js'
 import { WidgetType } from '@codemirror/view'
 import { applyLayout, gridLimits } from '../static/table-layout.js'
 import { element, Grip, trackPointer, transact } from './drag.js'
@@ -80,8 +81,11 @@ export class Grid extends WidgetType {
     }
     function edit(cell, r, c) {
       if (view.state.readOnly || cell.querySelector('input')) return
-      const { text, from, to } = rows[r][c]
+      const data = rows[r][c]
+      const { from, to } = data
+      const { text, start, end, css } = cellInput(view.state, data)
       const input = element('input', 'grid-input', `第 ${r + 1} 行第 ${c + 1} 列`)
+      if (css) input.classList.add(css)
       input.defaultValue = text
       cell.append(input)
       input.onblur = () => {
@@ -89,8 +93,10 @@ export class Grid extends WidgetType {
         input.remove()
         if (!wrap.isConnected || input.value === text || view.state.readOnly) return
         let value = escapeCell(input.value)
+        if (value && css) value = data.text.slice(0, start - from) + value + data.text.slice(end - from)
         if (view.state.sliceDoc(to, to + 1) === '|' && /(^|[^\\])(\\\\)*\\$/.test(value)) value += ' '
-        if (view.state.sliceDoc(from, to) === text) transact(view, { changes: { from, to, insert: value } })
+        if (view.state.sliceDoc(from, to) === data.text)
+          transact(view, { changes: { from, to, insert: value } })
       }
       input.onkeydown = (e) => {
         if (e.isComposing) return
@@ -114,7 +120,7 @@ export class Grid extends WidgetType {
       for (const [c, data] of row.entries()) {
         const cell = document.createElement(r ? 'td' : 'th')
         tr.append(cell)
-        cell.textContent = data.text.replace(/\\\|/g, '|')
+        renderCell(cell, view.state, data)
         cell.onpointerdown = (e) => {
           if (e.target !== cell || !wrap.querySelector('input')) return
           e.preventDefault()

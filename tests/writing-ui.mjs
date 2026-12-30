@@ -65,7 +65,10 @@ async function main() {
     await click('#writeNote')
     await wait('#composer .cm-editor')
     await wait('#saveNote:enabled')
-    if (await sel('[data-view=split]').isVisible()) await click('[data-view=split]')
+    if (page.viewportSize().width > 760) {
+      await click('#editorMore')
+      await click('[data-view=split]')
+    }
     await page.evaluate(async () => {
       const { viewFor } = await import('./vendor/editor.js')
       globalThis.testView = viewFor(document.querySelector('.cm-editor'))
@@ -247,6 +250,7 @@ async function main() {
   await shot('mobile-editor')
   await cm(() => testView.dispatch({ selection: { anchor: testView.state.doc.line(1).from + 1 } }))
   await sel('#headingLevel').selectOption('h3')
+  await click('#editorMore')
   await click('[data-view="preview"]')
   await wait('#renderDraft h3:text-is("段落导航")')
   await click('#saveNote')

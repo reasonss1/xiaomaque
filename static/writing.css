@@ -188,8 +188,7 @@
   line-height: 1.9;
   padding: 0 9px;
 }
-.toc-modes,
-.views {
+.toc-modes {
   display: flex;
   flex-shrink: 0;
   padding: 3px;
@@ -199,16 +198,14 @@
 .toc-modes {
   margin: 13px 4px 0;
 }
-.toc-modes button,
-.views button {
+.toc-modes button {
   flex: 1;
   font-size: 13px;
   border-radius: 6px;
   padding: 4px 6px;
   color: var(--ink);
 }
-.toc-modes [aria-pressed='true'],
-.views [aria-pressed='true'] {
+.toc-modes [aria-pressed='true'] {
   color: var(--accent);
   background: var(--surface);
   box-shadow: 0 1px 4px #19184f17;
@@ -318,9 +315,6 @@
 #selectVersion:focus-visible {
   outline: 2px solid var(--accent);
 }
-.views button {
-  min-width: 51px;
-}
 .editorArea {
   flex: 1;
   display: flex;
@@ -404,19 +398,13 @@
   .writeTitle button {
     padding: 4px 11px;
   }
-  .views [data-view='split'] {
-    display: none;
-  }
-  .views {
-    margin-left: auto;
-  }
   .writeBar {
     padding: 7px 10px;
     gap: 6px;
     position: relative;
   }
   #formatting {
-    flex-basis: 100%;
+    min-width: 0;
     padding-right: 0;
     gap: 3px;
   }
@@ -429,16 +417,6 @@
   }
   #formatting button span {
     display: none;
-  }
-  .writeBar .views {
-    position: absolute;
-    right: 10px;
-    bottom: 7px;
-  }
-  #formatting::after {
-    content: '';
-    width: 166px;
-    height: 34px;
   }
   #renderDraft {
     padding: 15px 18px 55px;
@@ -588,4 +566,178 @@
   #paper :is(img, tr, blockquote) {
     break-inside: avoid;
   }
+}
+
+/* Keep the document in a single editable pane. */
+#composer .writer-wrap .writeBar {
+  display: flex;
+  flex-wrap: nowrap;
+  position: relative;
+  z-index: 8;
+}
+#composer #formatting {
+  min-width: 0;
+  flex: 1;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+#composer #formatting > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+#composer .editor-options {
+  display: flex;
+  position: relative;
+  flex-shrink: 0;
+  gap: 3px;
+  align-items: center;
+}
+#editorMore {
+  height: 34px;
+  width: 34px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 7px;
+}
+#editorMore[aria-expanded='true'],
+#composer #backToText {
+  color: var(--accent-ink);
+  background: var(--pale);
+}
+#backToText {
+  font-size: 13px;
+  padding: 6px 9px;
+}
+#composer[data-mode='live'] #backToText {
+  display: none;
+}
+#viewChoices {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 5px;
+  width: 174px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 30px #11152620;
+}
+#viewChoices button {
+  width: 100%;
+  justify-content: space-between;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+#viewChoices [aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--pale);
+  font-weight: 600;
+}
+#viewChoices [aria-pressed='true']::after {
+  content: '✓';
+}
+@media (max-width: 760px) {
+  #viewChoices [data-view='split'] {
+    display: none;
+  }
+}
+
+#composer[data-mode='live'] .cm-line.cm-heading-line {
+  color: var(--ink);
+  font-weight: 680;
+  line-height: 1.5;
+  padding-block: 5px;
+}
+#markdownEditor .cm-header-1 {
+  font-size: 1.7em;
+}
+#markdownEditor .cm-header-2 {
+  font-size: 1.4em;
+}
+#markdownEditor .cm-header-3 {
+  font-size: 1.2em;
+}
+#markdownEditor .cm-header-4 {
+  font-size: 1.1em;
+}
+#markdownEditor .cm-strong {
+  font-weight: 700;
+}
+#markdownEditor .cm-emphasis {
+  font-style: italic;
+}
+#markdownEditor .cm-strikethrough {
+  text-decoration: line-through;
+}
+#markdownEditor .cm-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#markdownEditor .cm-code {
+  font:
+    0.92em/1.6 ui-monospace,
+    Consolas,
+    monospace;
+  background: var(--side);
+  padding: 0.12em 0.32em;
+  border-radius: 4px;
+}
+#composer[data-mode='live'] .cm-line.visual-quote {
+  padding-left: 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+  background: var(--side);
+}
+#markdownEditor .visual-bullet {
+  display: inline-block;
+  min-width: 1.25em;
+  font-weight: 600;
+  color: var(--accent);
+  user-select: none;
+}
+#markdownEditor input.visual-task {
+  appearance: auto;
+  vertical-align: middle;
+  accent-color: var(--accent);
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  margin: 0 3px 3px 0;
+}
+#markdownEditor .visual-rule {
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+}
+#composer[data-mode='live'] .cm-line.visual-fence {
+  font:
+    12px/1.45 ui-monospace,
+    monospace;
+  color: var(--muted);
+}
+#markdownEditor .visual-start {
+  border-radius: 8px 8px 0 0;
+}
+#markdownEditor .visual-end {
+  border-radius: 0 0 8px 8px;
+}
+@container (max-width: 960px) {
+  #composer.direct-edit #formatting button span {
+    display: none;
+  }
+}
+#composer[data-mode='live'] .cm-line:has(> br:only-child):not(.block-code, [data-line], .visual-rule) {
+  line-height: 1;
+}
+#markdownEditor .grid-table :is(td, th) span[class^='cm-'],
+#markdownEditor .grid-table .visual-image {
+  pointer-events: none;
+}
+#markdownEditor .visual-image {
+  color: var(--muted);
+  background: var(--side);
+  border-radius: 4px;
+}
+#markdownEditor .visual-image::before {
+  content: '图片 · ';
 }

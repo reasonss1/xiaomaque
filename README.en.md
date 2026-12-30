@@ -75,7 +75,7 @@ By default the app listens on the local machine only. It stores configuration, t
 Open another terminal in the source directory and run `node scripts/example.mjs`. The script creates two ZIP files from a [sample note](docs/example/第一张清晰的麻雀照片.md) and its illustration, then prints their location. Imported samples stay in your library. You can [use a separate test library](docs/guide.md#单独启动体验库).
 
 1. Click **Import notes (导入笔记)**. Select `01-首次导入.zip` and leave the notebook name (归入知识库) blank.
-2. Open the note in 观鸟示例. Click **Edit (编辑)**, add “Try shooting into the light next time.” at the end and save.
+2. Open the note in 观鸟示例. Add “Try shooting into the light next time.” at the end and save.
 3. Import `02-来源更新.zip`. Search for “Try shooting into the light” and open the result.
 4. Choose **版本历史 → 当前来源**. Your sentence and the new observation from the import appear in the comparison.
 
@@ -101,7 +101,7 @@ You can also upload a `.lakebook` archive directly. For recurring imports, a rea
 - **Search** titles, text, tags, paths and private remarks. Jump from a result to its folder.
 - **Manage notebooks** from the sidebar. Create, pin or restore a notebook, and move individual notes to a different notebook or folder. Pinned notebooks come first, followed by those you open most often.
 - **Group related notes** from different notebooks under [one project](docs/guide.md#添加项目) without moving them.
-- **Edit** in [live mode](docs/images/live.png) to move paragraphs and resize tables. Switch to source, [split view](docs/images/writing.png) or preview without losing the draft. Press Ctrl + S or ⌘ + S to save. Restoring a version adds a new entry to the history.
+- **Edit** the [formatted page](docs/images/live.png) directly. Paste Markdown to see headings, lists and tables immediately. Drag paragraphs or resize tables in place. Use the toolbar’s **…** menu to inspect the source or preview. Press Ctrl + S or ⌘ + S to save. Restoring a version adds a new entry to the history.
 - **Export a note** as Markdown, download a ZIP with locally saved files referenced by relative paths, or print to PDF.
 
 <details>

@@ -461,6 +461,12 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     cancel()
   }
   editor.onkeydown = (e) => {
+    if (e.key === 'Escape' && $('#viewChoices')?.hidden === false) {
+      e.preventDefault()
+      showViews(false)
+      $('#editorMore').focus()
+      return
+    }
     if (e.key === 'Escape' && !e.defaultPrevented) {
       e.preventDefault()
       cancel()
@@ -555,7 +561,19 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
       if (seq === previewSeq && editing === d) showError(e.message)
     }
   }
+  function showViews(open) {
+    const choices = $('#viewChoices')
+    if (!choices) return
+    choices.hidden = !open
+    $('#editorMore').setAttribute('aria-expanded', String(open))
+  }
+  function dismissViews(e) {
+    if (editor.open && !e.target.closest('.editor-options')) showViews(false)
+  }
+  document.addEventListener('pointerdown', dismissViews)
+  document.addEventListener('focusin', dismissViews)
   function mode(target) {
+    showViews(false)
     if (target === 'split' && matchMedia('(max-width:760px)').matches) target = 'write'
     clearTimeout(previewTimer)
     previewSeq++
@@ -580,13 +598,22 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     editing = d
     const options = ['正文', '一级标题', '二级标题', '三级标题', '四级标题', '五级标题', '六级标题']
     editor.innerHTML = `<div class="writer-wrap">
-   <div class="writeTitle"><div><b>${esc(d.title)}</b><small>Markdown · <span id="writeStatus">正在打开</span></small></div>
+   <div class="writeTitle"><div><b>${esc(d.title)}</b><small><span id="writeStatus">正在打开</span></small></div>
    <button data-open="move" title="移动笔记" aria-label="移动笔记">${icon('move')}<span>移动</span></button>
    <button id="cancelNote">取消</button><button class="primary" id="saveNote" title="保存这次修改（Ctrl + S 或 ⌘ + S）" disabled>保存</button></div>
    <div class="writeBar"><div id="formatting" role="toolbar" aria-label="格式工具">
    <select id="headingLevel" aria-label="设置段落标题" title="选择正文或标题级别"><option disabled selected value="">段落样式</option>${options.map((x, i) => `<option value="h${i}">${x}</option>`).join('')}</select>
    ${commands.map(([i, t, k]) => `<button data-command="${k}" aria-label="${t}" title="${t}">${icon(i)}<span>${t}</span></button>`).join('')}</div>
-   <div class="views"><button data-view="live">即时</button><button data-view="write">源码</button><button data-view="split">分栏</button><button data-view="preview">预览</button></div></div>
+   <div class="editor-options">
+    <button id="backToText" type="button">返回正文</button>
+    <button id="editorMore" type="button" aria-label="更多编辑选项" title="更多编辑选项" aria-expanded="false" aria-controls="viewChoices">${icon('ellipsis')}</button>
+    <div id="viewChoices" hidden>
+     <button data-view="live">编辑正文</button>
+     <button data-view="preview">完整预览</button>
+     <button data-view="write">Markdown 源码</button>
+     <button data-view="split">分栏对照</button>
+    </div>
+   </div></div>
    <div id="writeError" hidden role="alert"></div>
    <div class="editorArea"><div id="markdownEditor"></div>
     <div id="renderDraft"><b>预览</b><div class="warn" hidden></div><div class="prose"></div></div></div>
@@ -623,8 +650,10 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
         format(e.target.value)
         e.target.value = ''
       }
-      editor.querySelector('.views').onclick = (e) => {
-        const b = e.target.closest('button')
+      $('#editorMore').onclick = () => showViews($('#viewChoices').hidden)
+      $('#backToText').onclick = () => mode('live')
+      $('#viewChoices').onclick = (e) => {
+        const b = e.target.closest('[data-view]')
         if (b) mode(b.dataset.view)
       }
       $('#saveNote').disabled = false

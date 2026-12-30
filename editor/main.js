@@ -1,3 +1,4 @@
+import { visualLink, removeStyle } from './visual.js'
 import { EditorState, Compartment } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
@@ -16,8 +17,10 @@ import {
 import { liveBlocks } from './blocks.js'
 import { transact } from './drag.js'
 
-function format(view, command) {
+function format(view, command, live) {
   if (view.state.readOnly) return
+  if (live && command === 'link') return visualLink(view)
+  if (live && removeStyle(view, command)) return
   if (command === 'undo' || command === 'redo') {
     const apply = command === 'undo' ? undo : redo
     apply(view)
@@ -82,21 +85,21 @@ function format(view, command) {
 export function create(parent, { source, nonce, change }) {
   const mode = new Compartment(),
     lock = new Compartment()
+  let live = true
   const view = new EditorView({
     parent,
     doc: source,
     extensions: [
       EditorView.cspNonce.of(nonce),
-      EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', spellcheck: 'false' }),
+      EditorView.contentAttributes.of({ 'aria-label': '笔记正文', spellcheck: 'false' }),
       EditorView.lineWrapping,
       history(),
       markdown({ base: markdownLanguage }),
-      syntaxHighlighting(markdownTheme),
       keymap.of([
         {
           key: 'Mod-b',
           run: (v) => {
-            format(v, 'bold')
+            format(v, 'bold', live)
             return true
           },
         },
@@ -112,9 +115,9 @@ export function create(parent, { source, nonce, change }) {
     ],
   })
   const original = view.state.doc
-  let live = true
+  view.dispatch({ selection: { anchor: 0 } })
   return {
-    format: (command) => format(view, command),
+    format: (command) => format(view, command, live),
     getValue: () => view.state.doc.toString(),
     dirty: () =>
       !view.state.doc.eq(original) ||
@@ -126,7 +129,7 @@ export function create(parent, { source, nonce, change }) {
     setLive(on) {
       if (live === on) return
       live = on
-      view.dispatch({ effects: mode.reconfigure(on ? liveBlocks : []) })
+      view.dispatch({ effects: mode.reconfigure(on ? liveBlocks : syntaxHighlighting(markdownTheme)) })
     },
     setLocked(on) {
       view.dispatch({ effects: lock.reconfigure([EditorState.readOnly.of(on), EditorView.editable.of(!on)]) })

@@ -35,22 +35,6 @@
 #markdownEditor .cm-line {
   position: relative;
 }
-#markdownEditor .block-heading {
-  line-height: 1.55;
-  font-weight: 650;
-  font-size: 1.13em;
-}
-#markdownEditor .block-h1 {
-  font-size: 1.65em;
-}
-#markdownEditor .block-h2 {
-  font-size: 1.35em;
-}
-#markdownEditor .block-quote {
-  padding-left: 14px;
-  border-left: 3px solid var(--accent);
-  color: var(--muted);
-}
 #markdownEditor .block-code {
   background: var(--side);
   font:
@@ -226,8 +210,4 @@
   .prose .grid-scroll :is(td, th) {
     min-width: 0;
   }
-}
-#markdownEditor .block-heading span {
-  text-decoration: none;
-  color: inherit;
 }

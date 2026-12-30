@@ -1,3 +1,4 @@
+import { renderText, visualEditing } from './visual.js'
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
@@ -13,6 +14,7 @@ function decorate(state, from, to) {
   const tree = syntaxTree(state)
   const decos = [],
     atomic = []
+  const covered = new Set()
   for (const block of blocks(state.doc, tree, from, to)) {
     if (!block.movable || (block.to >= tree.length && tree.length < state.doc.length)) continue
     if (block.type === 'Table') {
@@ -23,15 +25,14 @@ function decorate(state, from, to) {
           block.from,
           block.to
         )
+        covered.add(block.from)
         decos.push(replace)
         atomic.push(replace)
         continue
       }
     }
-    const level = block.type.match(/Heading(\d)/)?.[1]
-    if (level) decos.push(Decoration.line({ class: 'block-heading block-h' + level }).range(block.from))
-    if (block.type === 'FencedCode' || block.type === 'CodeBlock' || block.type === 'Blockquote') {
-      const kind = block.type === 'Blockquote' ? 'block-quote' : 'block-code'
+    if (block.type === 'FencedCode' || block.type === 'CodeBlock') {
+      const kind = 'block-code'
       const first = state.doc.lineAt(Math.max(from, block.from)).number
       const last = state.doc.lineAt(Math.min(to, state.doc.length, block.to)).number
       for (let i = first; i <= last; i++)
@@ -39,6 +40,7 @@ function decorate(state, from, to) {
     }
     decos.push(Decoration.widget({ widget: new Grip(block.from), side: -1 }).range(block.from))
   }
+  renderText(state, from, to, decos, atomic, covered)
   return { from, to, widgets: Decoration.set(decos, true), atomic: Decoration.set(atomic, true) }
 }
 const field = StateField.define({
@@ -81,4 +83,4 @@ const watch = ViewPlugin.fromClass(
     }
   }
 )
-export const liveBlocks = [field, watch]
+export const liveBlocks = [field, watch, visualEditing(field)]
