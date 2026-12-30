@@ -1,7 +1,8 @@
 import { EditorState, Compartment } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { syntaxHighlighting } from '@codemirror/language'
+import { markdownTheme } from './theme.js'
 import {
   defaultKeymap,
   history,
@@ -90,7 +91,7 @@ export function create(parent, { source, nonce, change }) {
       EditorView.lineWrapping,
       history(),
       markdown({ base: markdownLanguage }),
-      syntaxHighlighting(defaultHighlightStyle),
+      syntaxHighlighting(markdownTheme),
       keymap.of([
         {
           key: 'Mod-b',

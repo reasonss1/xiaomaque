@@ -19,7 +19,7 @@
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 2px 7px color-mix(in srgb, var(--ink) 9%, transparent);
   color: var(--muted);
 }

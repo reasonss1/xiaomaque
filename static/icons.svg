@@ -230,4 +230,8 @@
   <symbol id="move" viewBox="0 0 24 24">
     <path d="M2 19V5q0-1 1-1h6l3 3h9q1 0 1 1v11q0 1-1 1H3q-1 0-1-1ZM8 13.5h8m-3-3 3 3-3 3"/>
   </symbol>
+  <symbol id="palette" viewBox="0 0 24 24">
+    <path d="M12 3a9 9 0 1 0 0 18h.7c1.8 0 2.1-1.6 1.2-2.8-1.7-2.1-.7-3.9 1.7-3.9h2.2c2.4 0 3.6-1.4 3.2-3.8C20.4 6.6 16.6 3 12 3Z"/>
+    <path d="M7.4 13.5h.1M8.4 9h.1M12.5 7h.1M16.7 9.2h.1" stroke-width="2.7"/>
+  </symbol>
 </svg>

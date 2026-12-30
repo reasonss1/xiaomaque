@@ -1,5 +1,6 @@
 export const settingsTabs = (active) => `<nav class="settings-tabs" aria-label="设置分类">
  <button data-open="account" aria-pressed="${active === 'account'}">登录密码</button>
+ <button data-open="appearance" aria-pressed="${active === 'appearance'}">外观</button>
  <button data-open="mcp" aria-pressed="${active === 'mcp'}">AI 接入</button>
 </nav>`
 

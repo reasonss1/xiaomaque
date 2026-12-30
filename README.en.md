@@ -97,6 +97,7 @@ You can also upload a `.lakebook` archive directly. For recurring imports, a rea
 
 ## Reading, editing and exporting
 
+- **Choose a theme** using the palette icon in the sidebar. [Preview the six themes](docs/images/themes.png) or follow your system with separate light and dark choices.
 - **Search** titles, text, tags, paths and private remarks. Jump from a result to its folder.
 - **Manage notebooks** from the sidebar. Create, pin or restore a notebook, and move individual notes to a different notebook or folder. Pinned notebooks come first, followed by those you open most often.
 - **Group related notes** from different notebooks under [one project](docs/guide.md#添加项目) without moving them.

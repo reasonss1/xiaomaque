@@ -1,3 +1,4 @@
+import { installThemes, showThemes } from './themes.js'
 import { libraryNav, bookDialog } from './books.js'
 import { createWriting } from './writing.js'
 import { settingsTabs, showMcp } from './mcp.js'
@@ -35,6 +36,7 @@ let overview,
   listVer = 0,
   readVer = 0
 document.querySelectorAll('[data-icon]').forEach((i) => (i.outerHTML = icon(i.dataset.icon)))
+installThemes(icon)
 const writing = createWriting({
   $,
   reader,
@@ -586,8 +588,9 @@ function openModal(name, item) {
   const libraryTitles = { new: '新建知识库', delete: '删除知识库', trash: '知识库回收站', move: '移动笔记' }
   if (Object.hasOwn(libraryTitles, name) && writing.busy()) return toast('请先保存当前笔记，再管理知识库。')
   const d = selected,
-    c = overview.connection
+    c = overview?.connection
   active = name
+  dialog.classList.toggle('appearance-open', name === 'appearance')
   dialog.classList.toggle('mcp-open', name === 'mcp')
   $('#modalTitle').textContent = {
     ...libraryTitles,
@@ -595,6 +598,7 @@ function openModal(name, item) {
     projects: '全部项目',
     sync: '语雀同步',
     account: '设置',
+    appearance: overview ? '设置' : '外观',
     mcp: '设置',
     edit: '整理笔记',
     history: '导入记录',
@@ -603,6 +607,12 @@ function openModal(name, item) {
   if (Object.hasOwn(libraryTitles, name)) {
     bookDialog({ name, item, note: d, overview, panel, api, esc, icon, date, done: afterBookAction, onError })
     dialog.showModal()
+    dialog.scrollTop = 0
+    return
+  }
+  if (name === 'appearance') {
+    showThemes(panel, icon, overview ? settingsTabs('appearance') : '')
+    if (!dialog.open) dialog.showModal()
     dialog.scrollTop = 0
     return
   }

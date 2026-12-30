@@ -55,17 +55,18 @@
   height: 14px;
 }
 #nav [data-library='delete'] {
-  color: #aa364a;
+  color: var(--danger);
 }
 #nav button[data-library]:hover,
 #nav button[aria-expanded='true'] {
-  background: #e5e3fa;
+  background: var(--pale);
 }
 .book-form {
   overflow-wrap: anywhere;
 }
 #panel .trash-submit {
   background: #ac3448;
+  color: white;
 }
 .trash-entry {
   display: flex;
@@ -80,7 +81,7 @@
 }
 #movePreview {
   background: var(--side);
-  color: #383580;
+  color: var(--accent-ink);
   border-radius: 10px;
   padding: 12px;
   margin-top: 14px;
