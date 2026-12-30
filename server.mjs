@@ -9,7 +9,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
 import { root, dataDir, authPath, loadConfig } from './config.mjs'
-import { store, InputError, checkSpace, hash } from './store.mjs'
+import { store, InputError, checkSpace } from './store.mjs'
+import { installBooks, bookOverview } from './books.mjs'
 import { jobs, problem, synchronize, verify } from './sync.mjs'
 import { uploadFiles } from './import-files.mjs'
 import { isImage } from './content.mjs'
@@ -125,6 +126,7 @@ api.use((req, res, next) => {
 })
 installWriting(api, s)
 installKeyAdmin(api, s)
+installBooks(api, s, work)
 api.post('/logout', (req, res) =>
   req.session.destroy(() => res.clearCookie(cookieName, { path: '/library/' }).json({ ok: true }))
 )
@@ -145,7 +147,7 @@ api.get('/overview', async (req, res) => {
   const bookOrder = snapshot(s)?.bookOrder
   if (bookOrder)
     stats.books.sort((a, b) => (bookOrder.get(a.book) ?? Infinity) - (bookOrder.get(b.book) ?? Infinity))
-  for (const item of stats.books) item.scope = hash('book\0' + item.book)
+  Object.assign(stats, bookOverview(s, stats.books))
   const mcpRevision = s.db.prepare('SELECT coalesce(max(id),0) AS n FROM mcp_activity').get().n
   res.json({
     ...stats,
@@ -209,9 +211,10 @@ api.post('/notes/:id', (req, res) => {
   if (typeof flag !== 'boolean' || typeof memo !== 'string' || memo.length > 8000 || !validProject)
     throw new InputError('整理信息有误，请检查项目、备注和标记。')
   const info = s.db
-    .prepare('UPDATE docs SET flag=?,project=?,memo=? WHERE id=?')
+    .prepare('UPDATE docs SET flag=?,project=?,memo=? WHERE id=? AND id IN (SELECT id FROM active_notes)')
     .run(+flag, project, memo, idOf(req))
-  res.json({ ok: !!info.changes })
+  if (!info.changes) return res.status(404).json({ error: '笔记已不在当前知识库，请刷新列表。' })
+  res.json({ ok: true })
 })
 api.get('/media/:id', (req, res) => {
   const id = req.params.id

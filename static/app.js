@@ -1,3 +1,4 @@
+import { libraryNav, bookDialog } from './books.js'
 import { createWriting } from './writing.js'
 import { settingsTabs, showMcp } from './mcp.js'
 const $ = (s) => document.querySelector(s)
@@ -90,7 +91,8 @@ function lock() {
   $('#auth').reset()
   $('#see').title = '查看输入的密码'
   $('#see').innerHTML = icon('eye')
-  if (location.hash) history.replaceState(null, '', location.pathname)
+  if (location.hash && !/^#doc=[1-9]\d{0,15}$/.test(location.hash))
+    history.replaceState(null, '', location.pathname)
 }
 async function api(route, data) {
   const opts = { headers: { 'X-Library': '1' } }
@@ -136,6 +138,7 @@ $('#auth').onsubmit = async (e) => {
     await api('login', { pass: $('#pass').value })
     $('#auth').reset()
     await refresh(true)
+    linkedNote()
   } catch (e) {
     onError(e)
   } finally {
@@ -161,6 +164,10 @@ addEventListener('keydown', (e) => {
     e.target.closest('#composer')
   )
     return
+  if (e.key === 'Escape' && $('#nav .book-more[aria-expanded=true]')) {
+    hideBookMenu()
+    return
+  }
   if (e.key === 'Escape' && $('#levelMenu:not([hidden])')) {
     toggleLevels(false)
     $('#levels').focus({ preventScroll: true })
@@ -200,7 +207,7 @@ const projectName = (id) =>
   overview?.linked.find((p) => p.project === id)?.name ||
   id ||
   ''
-function showFilter(f, label) {
+function showFilter(f, label, { wanted, countVisit } = {}) {
   if (!writing.leave()) return
   saveView()
   clearTimeout(queryTimer)
@@ -213,7 +220,85 @@ function showFilter(f, label) {
   $('#crumb').textContent = title
   rememberBook()
   nav()
-  loadList().catch(onError)
+  if (countVisit && f.book) visit(f.book)
+  return loadList(wanted).catch(onError)
+}
+async function visit(book) {
+  // Count explicit user navigation only. Refresh, restored tabs and list previews are passive.
+  try {
+    const { visits } = await api('books/visit', { book })
+    const item = overview?.books.find((b) => b.book === book)
+    if (item && visits > item.visits) {
+      item.visits = visits
+      nav()
+    }
+  } catch (e) {
+    onError(e)
+  }
+}
+function hideBookMenu() {
+  const button = $('#nav .book-more[aria-expanded=true]')
+  if (button) {
+    button.setAttribute('aria-expanded', 'false')
+    button.nextElementSibling.hidden = true
+  }
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.book-item')) hideBookMenu()
+})
+async function bookAction(button) {
+  const action = button.dataset.library
+  const scope = button.closest('.book-item')?.dataset.scope
+  const item = overview.books.find((b) => b.scope === scope)
+  const opened = button.getAttribute('aria-expanded') === 'true'
+  hideBookMenu()
+  if (action === 'menu') {
+    button.setAttribute('aria-expanded', String(!opened))
+    button.nextElementSibling.hidden = opened
+    if (!opened) button.nextElementSibling.scrollIntoView({ block: 'nearest' })
+    return
+  }
+  if (action === 'pin') {
+    const pinned = !item.pinned
+    await api('books/pin', { book: item.book, pinned })
+    const current = overview?.books.find((b) => b.scope === scope)
+    if (!current) return
+    current.pinned = +pinned
+    nav()
+    $('#nav .book-item[data-scope="' + scope + '"]')?.scrollIntoView({ block: 'nearest' })
+    toast(pinned ? '已置顶「' + item.book + '」' : '已取消置顶')
+    return
+  }
+  openModal(action, item)
+}
+async function afterBookAction(name, result) {
+  dialog.close()
+  if (!overview) return
+  clearTimeout(queryTimer)
+  const next = await api('overview')
+  if (!overview) return
+  overview = next
+  if (name === 'delete') {
+    if (filter.book && !overview.books.some((b) => b.book === filter.book)) await showFilter({}, '全部笔记')
+    else {
+      nav()
+      await loadList(selected?.id)
+    }
+    toast('已移入知识库回收站')
+  } else {
+    await showFilter({ book: result.book }, result.book, { wanted: result.id })
+    if (name === 'move' && selected?.id === result.id) {
+      shell.classList.add('reading')
+      writing.activate(selected)
+    }
+    toast(
+      name === 'move'
+        ? '已移动到「' + result.book + '」'
+        : name === 'restore'
+          ? '知识库已恢复'
+          : '知识库已创建'
+    )
+  }
 }
 const projectGuide = '打开要添加的笔记，在「整理」里选中项目并保存。'
 function nav() {
@@ -230,19 +315,19 @@ function nav() {
     row('circle-alert', '需核对', o.attention, { mode: 'attention' }) +
     row('square-pen', '语雀小记', o.short, { mode: 'short' }) +
     `<button data-open="projects" aria-haspopup="dialog" class="${filter.project ? 'active' : ''}">${icon('link-2')}<span>全部项目</span><small>${projectCatalog().length} ${icon('chevron-right')}</small></button>` +
-    '<h4>知识库</h4>' +
-    (o.books
-      .map(({ book, n }) => row(filter.book === book ? 'folder-open' : 'folder', book, n, { book }))
-      .join('') || '<p>导入后会在这里列出知识库</p>') +
+    libraryNav({ overview: o, filter, row, icon, esc }) +
     (o.linked.length
       ? '<h4>已关联项目</h4>' +
         o.linked.map(({ project, n }) => row('link-2', projectName(project), n, { project })).join('')
       : '')
   $('#nav').scrollTop = lastScroll
   $('#nav').onclick = (e) => {
+    const button = e.target.closest('[data-library]')
+    if (button) return bookAction(button).catch(onError)
     const i = e.target.closest('[data-idx]')?.dataset.idx
     if (i === undefined) return
-    showFilter(items[i].f, items[i].label)
+    const { f, label } = items[i]
+    showFilter(f, label, { countVisit: true })
   }
 }
 async function refresh(reload = false) {
@@ -255,6 +340,13 @@ async function refresh(reload = false) {
   try {
     overview = await api('overview')
     if (!prior) restoreBook()
+    if (filter.book && !overview.books.some((b) => b.book === filter.book)) {
+      filter = {}
+      title = '全部笔记'
+      $('#crumb').textContent = title
+      rememberBook()
+      reload = true
+    }
     $('#login').hidden = true
     shell.hidden = false
     nav()
@@ -271,6 +363,7 @@ async function refresh(reload = false) {
       (prior?.running && !overview.running) ||
       prior?.total !== overview.total ||
       prior?.mcpRevision !== overview.mcpRevision ||
+      prior?.bookRevision !== overview.bookRevision ||
       (!overview.running && prior?.history[0]?.id !== job?.id)
     )
       await loadList(selected?.id)
@@ -329,7 +422,7 @@ async function loadList(wanted, depth) {
   if (keep) list.querySelector('.cards').scrollTop = priorScroll
   if (rows.length) await read(keep ? wanted : rows[0].id, false, keep)
   else {
-    if (search.value.trim() && selected) return
+    if (search.value.trim() && selected && overview.books.some((b) => b.book === selected.book)) return
     writing.clear()
     selected = null
     shell.classList.remove('reading')
@@ -360,7 +453,14 @@ list.onclick = (e) => {
   if (b.hasAttribute('data-branch'))
     return unfold(+b.dataset.branch, b.getAttribute('aria-expanded') !== 'true')
   if (b.hasAttribute('data-all-notes')) return showFilter({}, '全部笔记')
-  if (b.dataset.id) read(b.dataset.id).catch(onError)
+  if (b.dataset.id) {
+    const id = Number(b.dataset.id)
+    read(id)
+      .then(() => {
+        if (selected?.id === id) visit(selected.book)
+      })
+      .catch(onError)
+  }
   if (b.dataset.page) {
     if (!writing.leave()) return
     page += Number(b.dataset.page)
@@ -375,8 +475,8 @@ function markSelection(id) {
     else card.removeAttribute('aria-current')
   }
 }
-async function read(id, open = true, keep = false) {
-  if (selected?.id === Number(id) && open && reader.querySelector('article')) {
+async function read(id, open = true, keep = false, fromLink = false) {
+  if (!fromLink && selected?.id === Number(id) && open && reader.querySelector('article')) {
     readVer++
     markSelection(selected.id)
     shell.classList.add('reading')
@@ -389,11 +489,13 @@ async function read(id, open = true, keep = false) {
   if (v !== readVer || !overview) return
   if (!writing.leave()) return
   selected = d
+  if (fromLink) visit(d.book)
   markSelection(d.id)
   if (open) shell.classList.add('reading')
   const scroll = keep ? reader.scrollTop : 0
   reader.innerHTML = `<div class="tools"><button class="back" title="返回笔记列表" id="back">${icon('arrow-left')} 列表</button><span class="mobile-locate">${locator()}</span>
  <button title="${d.flag ? '移出待整理' : '加入待整理'}" aria-label="${d.flag ? '移出待整理' : '加入待整理'}" id="flag" class="${d.flag ? 'marked' : ''}">${icon('bookmark')}</button>
+ <button data-open="move" title="移动笔记" aria-label="移动笔记">${icon('move')}<span>移动</span></button>
  <button data-open="edit" title="添加备注或关联项目">${icon('tags')}<span>整理</span></button>
  ${d.source ? '<button id="source" title="查看原始 Markdown 文本" aria-label="查看源码">' + icon('file-text') + '</button>' : ''}
  ${writing.controls(d)}</div>
@@ -434,7 +536,8 @@ async function read(id, open = true, keep = false) {
       $('#source').setAttribute('aria-label', $('#source').title)
       $('#source').classList.toggle('marked', !raw.hidden)
     }
-  writing.attach(d)
+  // Don't open an automatic editor while resolving a private link after login.
+  writing.attach(d, fromLink || /^#doc=[1-9]\d{0,15}$/.test(location.hash))
   reader.scrollTop = scroll
   saveView()
 }
@@ -445,6 +548,14 @@ async function update(d, flag, project, memo) {
   toast(flag ? '已放入「待整理」' : '已保存这篇笔记的整理结果')
 }
 function linkedNote() {
+  // Keep a private document link through the initial login challenge.
+  const doc = /^#doc=([1-9]\d{0,15})$/.exec(location.hash)
+  if (doc && overview && Number.isSafeInteger(Number(doc[1]))) {
+    if (writing.busy()) return toast('请先结束当前编辑，再打开链接。')
+    history.replaceState(null, '', location.pathname)
+    read(Number(doc[1]), true, false, true).catch(onError)
+    return
+  }
   if (!location.hash.startsWith('#external=')) return
   const target = decodeURIComponent(location.hash.slice(10))
   history.replaceState(null, '', location.pathname)
@@ -471,12 +582,15 @@ const fetchOption = (c) =>
   checkbox('fetchFiles', '从语雀下载文中引用的图片和附件', c) +
   '<small>开启后，服务器会访问语雀的资源网站。缺少图片的笔记会列在「需核对」中。</small>'
 const primary = (label) => `<button class="primary full" type="submit">${label}</button>`
-function openModal(name) {
+function openModal(name, item) {
+  const libraryTitles = { new: '新建知识库', delete: '删除知识库', trash: '知识库回收站', move: '移动笔记' }
+  if (Object.hasOwn(libraryTitles, name) && writing.busy()) return toast('请先保存当前笔记，再管理知识库。')
   const d = selected,
     c = overview.connection
   active = name
   dialog.classList.toggle('mcp-open', name === 'mcp')
   $('#modalTitle').textContent = {
+    ...libraryTitles,
     import: '导入笔记',
     projects: '全部项目',
     sync: '语雀同步',
@@ -486,6 +600,12 @@ function openModal(name) {
     history: '导入记录',
   }[name]
   $('#error').textContent = ''
+  if (Object.hasOwn(libraryTitles, name)) {
+    bookDialog({ name, item, note: d, overview, panel, api, esc, icon, date, done: afterBookAction, onError })
+    dialog.showModal()
+    dialog.scrollTop = 0
+    return
+  }
   if (name === 'mcp') {
     if (!dialog.open) dialog.showModal()
     showMcp({ panel, dialog, esc, api, icon, date, overview })
@@ -961,7 +1081,12 @@ async function bookTree(version, wanted, depth) {
     selected = null
     reader.replaceChildren()
     shell.classList.remove('reading')
-    box.textContent = '知识库里暂时没有内容。导入时可以指定这个库名。'
+    box.innerHTML =
+      '<div class="empty"><p>这个知识库还没有笔记</p><button class="outline" data-import-here>导入到此库</button><p>也可以打开其他库的笔记，点击「移动」。</p></div>'
+    box.querySelector('[data-import-here]').onclick = () => {
+      openModal('import')
+      $('#book').value = book
+    }
     return
   }
   const keep = notes.has(wanted)

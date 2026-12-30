@@ -114,7 +114,7 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
           requireThat(
             list.length < 500 &&
               !list.includes(book_id) &&
-              !db.prepare('SELECT 1 FROM library_books WHERE book=?').get(name),
+              !db.prepare('SELECT 1 FROM book_catalog WHERE book=?').get(name),
             '无法新建知识库，请检查库名和已授权的库数量。'
           )
           db.prepare('INSERT INTO local_books(book,created) VALUES(?,?)').run(name, iso())
@@ -144,6 +144,7 @@ export function registerChanges({ s, work, grant, selected, scope, bookId, info,
         const folder = (a.folders || []).join(' / ')
         const rendered = await renderChange(s, null, a.markdown)
         return commit(() => {
+          requireThat(db.prepare('SELECT 1 FROM library_books WHERE book=?').get(book), stale)
           unique(book, folder, a.title)
           const external = 'local:' + randomUUID()
           s.save({

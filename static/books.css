@@ -1,0 +1,111 @@
+#nav .book-heading {
+  display: flex;
+  align-items: center;
+  padding: 15px 0 3px 12px;
+  gap: 2px;
+}
+#nav .book-heading h4 {
+  margin-right: auto;
+  padding: 0;
+}
+#nav :is(.book-heading button, .book-more) {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  color: var(--muted);
+}
+#nav [data-library='new'] {
+  background: var(--pale);
+  color: var(--accent);
+}
+#nav .book-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+}
+#nav .book-item .book-row {
+  min-width: 0;
+  padding-right: 6px;
+}
+#nav .book-row:has([href$='#pin']) svg {
+  color: var(--accent);
+}
+#nav .book-actions:not([hidden]) {
+  display: flex;
+  align-items: center;
+  grid-column: 1/-1;
+  gap: 2px;
+  padding: 1px 0 5px 8px;
+}
+#nav .book-actions small {
+  margin: 0 auto 0 0;
+  font-size: 11px;
+}
+#nav .book-actions button {
+  font-size: 12px;
+  gap: 4px;
+  padding: 6px 5px;
+  margin: 0;
+  width: auto;
+}
+#nav .book-actions svg {
+  width: 14px;
+  height: 14px;
+}
+#nav [data-library='delete'] {
+  color: #aa364a;
+}
+#nav button[data-library]:hover,
+#nav button[aria-expanded='true'] {
+  background: #e5e3fa;
+}
+.book-form {
+  overflow-wrap: anywhere;
+}
+#panel .trash-submit {
+  background: #ac3448;
+}
+.trash-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+  padding: 14px 0;
+}
+.trash-entry button {
+  flex-shrink: 0;
+}
+#movePreview {
+  background: var(--side);
+  color: #383580;
+  border-radius: 10px;
+  padding: 12px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+#movePreview small {
+  margin-top: 4px;
+}
+#composer [data-open='move'] {
+  gap: 5px;
+}
+#composer [data-open='move'] svg {
+  width: 16px;
+}
+@container (max-width:650px) {
+  #composer [data-open='move'] span,
+  #reader [data-open='move'] span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #composer [data-open='move'] span {
+    display: none;
+  }
+  #nav .book-more {
+    height: 38px;
+  }
+}

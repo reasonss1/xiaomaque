@@ -157,6 +157,13 @@ function resolve(s, nodes, strict) {
 // Project local changes onto the in-memory tree only. Keep a moved parent's
 // old node as a directory for its children. No imported IDs or edges are rewritten.
 function applyLayout(s, tree) {
+  const relocated = new Map(
+    s.db
+      .prepare('SELECT doc,book FROM doc_location')
+      .all()
+      .map((r) => [r.doc, r.book])
+  )
+  for (const id of relocated.keys()) tree.trails.delete(id)
   for (const [book, nodes] of tree.outlines) {
     const local = s.db
       .prepare(
@@ -164,13 +171,13 @@ function applyLayout(s, tree) {
     WHERE book=? AND (moved OR renamed OR origin IN ('MCP 新建','私库新建')) ORDER BY id`
       )
       .all(book)
-    if (!local.length) continue
+    if (!local.length && !relocated.size) continue
     const overrides = new Map(local.map((r) => [r.id, r]))
     const parents = new Set(nodes.map((r) => r.parent))
     const kept = []
     for (const n of nodes) {
       const row = overrides.get(n.id)
-      if (row?.moved) {
+      if (row?.moved || (relocated.has(n.id) && relocated.get(n.id) !== book)) {
         if (parents.has(n.key)) kept.push({ ...n, id: null })
         continue
       }
@@ -235,5 +242,5 @@ export function treeForBook(s, book) {
   const rows = s.db
     .prepare('SELECT id,title,folder,flag,attention FROM library_docs WHERE book=? ORDER BY id')
     .all(book)
-  return { rows, nodes: snapshot(s)?.outlines.get(book) || [] }
+  return { rows, nodes: rows.length ? snapshot(s)?.outlines.get(book) || [] : [] }
 }

@@ -13,7 +13,8 @@ const ensure = (ok, msg) => {
 }
 const mediaPath = /^\/library\/api\/media\/([0-9a-f]{64})$/
 const notePath = /^\/library\/#external=file%3A[a-f0-9]{64}$/i
-const versionOf = (d) => hash(JSON.stringify([d.id, d.edition, d.imported, d.revision, d.source, d.body]))
+const versionOf = (d) =>
+  hash(JSON.stringify([d.id, d.book, d.edition, d.imported, d.revision, d.source, d.body]))
 const privateRoute = /(?:^|[<(\s"'])\/library\/(?:api\/|#external=)/im
 export function visibleNote(s, id) {
   const field = String(id).startsWith('file:') ? 'external' : 'id'

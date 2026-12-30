@@ -217,8 +217,9 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
    <button id="exportNote" title="下载笔记或打印为 PDF">${icon('download')}导出</button>
    <button id="showOutline" title="查看文章各节标题" aria-label="本文目录" aria-controls="pageToc">${icon('list-tree')}</button></div>`
   }
-  function attach(d) {
-    if (current?.id !== d.id) readingId = null
+  function attach(d, preferReader = false) {
+    if (preferReader) readingId = d.id
+    else if (current?.id !== d.id) readingId = null
     current = d
     tocMode = 'heading'
     $('#showOutline').onclick = () => setToc(toc.hidden, true)
@@ -580,6 +581,7 @@ export function createWriting({ $, reader, api, icon, esc, toast, date, onError,
     const options = ['正文', '一级标题', '二级标题', '三级标题', '四级标题', '五级标题', '六级标题']
     editor.innerHTML = `<div class="writer-wrap">
    <div class="writeTitle"><div><b>${esc(d.title)}</b><small>Markdown · <span id="writeStatus">正在打开</span></small></div>
+   <button data-open="move" title="移动笔记" aria-label="移动笔记">${icon('move')}<span>移动</span></button>
    <button id="cancelNote">取消</button><button class="primary" id="saveNote" title="保存这次修改（Ctrl + S 或 ⌘ + S）" disabled>保存</button></div>
    <div class="writeBar"><div id="formatting" role="toolbar" aria-label="格式工具">
    <select id="headingLevel" aria-label="设置段落标题" title="选择正文或标题级别"><option disabled selected value="">段落样式</option>${options.map((x, i) => `<option value="h${i}">${x}</option>`).join('')}</select>

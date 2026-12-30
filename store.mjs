@@ -34,8 +34,21 @@ export function store(dir, key) {
   );
   CREATE INDEX IF NOT EXISTS history_doc ON writing_history(doc,version DESC);
   CREATE TABLE IF NOT EXISTS local_books(book TEXT PRIMARY KEY,created TEXT NOT NULL);
-  CREATE VIEW IF NOT EXISTS library_books AS
-    SELECT book,count(id) AS n FROM (SELECT book,id FROM docs UNION ALL SELECT book,NULL FROM local_books) GROUP BY book;
+  CREATE TABLE IF NOT EXISTS book_state(
+    book TEXT PRIMARY KEY, pinned INTEGER NOT NULL DEFAULT 0, visits INTEGER NOT NULL DEFAULT 0, trashed TEXT
+  );
+  CREATE TABLE IF NOT EXISTS doc_location(
+    doc INTEGER PRIMARY KEY REFERENCES docs(id), book TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS location_book ON doc_location(book);
+  CREATE VIEW IF NOT EXISTS note_books AS
+    SELECT id,book FROM docs WHERE NOT EXISTS (SELECT 1 FROM doc_location WHERE doc=docs.id)
+    UNION ALL SELECT doc AS id,book FROM doc_location;
+  CREATE VIEW IF NOT EXISTS book_catalog AS
+    SELECT b.book,b.n,coalesce(p.pinned,0) AS pinned,coalesce(p.visits,0) AS visits,p.trashed
+    FROM (SELECT book,count(id) AS n FROM
+      (SELECT book,id FROM note_books UNION ALL SELECT book,NULL FROM local_books) GROUP BY book) b
+    LEFT JOIN book_state p ON p.book=b.book;
   CREATE TABLE IF NOT EXISTS doc_layout(
     event INTEGER PRIMARY KEY,doc INTEGER NOT NULL REFERENCES docs(id),title TEXT,folder TEXT,tags TEXT,saved TEXT NOT NULL
   );
@@ -52,15 +65,26 @@ export function store(dir, key) {
     coalesce(w.version,0) AS edition
    FROM docs d LEFT JOIN writing_history w ON w.version=(
     SELECT v.version FROM writing_history v WHERE v.doc=d.id AND v.kind<>'source' ORDER BY v.version DESC LIMIT 1);
-  CREATE VIEW IF NOT EXISTS library_docs AS
-   SELECT d.id,d.external,d.origin,d.book,coalesce(l.folder,d.folder) AS folder,
+  `)
+  // Replace the original views atomically once, including on pre-existing installations.
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='view' AND name='active_notes'").get()) {
+    db.exec(`BEGIN IMMEDIATE;
+  DROP VIEW IF EXISTS library_books;
+  DROP VIEW IF EXISTS library_docs;
+  CREATE VIEW active_notes AS
+    SELECT n.* FROM note_books n LEFT JOIN book_state p ON p.book=n.book WHERE p.trashed IS NULL;
+  CREATE VIEW library_books AS SELECT book,n FROM book_catalog WHERE trashed IS NULL;
+  CREATE VIEW library_docs AS
+   SELECT d.id,d.external,d.origin,n.book,coalesce(l.folder,d.folder) AS folder,
      coalesce(l.title,d.title) AS title,coalesce(l.tags,d.tags) AS tags,
      d.kind,d.url,d.revision,d.imported,d.flag,d.project,d.memo,d.source,d.body,d.plain,d.attention,d.modified,d.edition,
-     coalesce(l.event,0) AS arrangement,l.folder IS NOT NULL AS moved,l.title IS NOT NULL AS renamed,
+     coalesce(l.event,0) AS arrangement,(l.folder IS NOT NULL OR n.book<>d.book) AS moved,l.title IS NOT NULL AS renamed,
      l.title IS NOT NULL OR l.folder IS NOT NULL OR l.tags IS NOT NULL AS arranged
-   FROM reading_docs d LEFT JOIN doc_layout l ON l.event=(
+   FROM reading_docs d JOIN active_notes n ON n.id=d.id LEFT JOIN doc_layout l ON l.event=(
     SELECT event FROM doc_layout WHERE doc=d.id ORDER BY event DESC LIMIT 1);
-  CREATE TRIGGER IF NOT EXISTS archive_prior_import BEFORE UPDATE OF source,body ON docs
+  COMMIT;`)
+  }
+  db.exec(`CREATE TRIGGER IF NOT EXISTS archive_prior_import BEFORE UPDATE OF source,body ON docs
    WHEN (OLD.source<>NEW.source OR OLD.body<>NEW.body)
    BEGIN
     INSERT INTO writing_history(doc,kind,saved,source,body,plain,attention)
@@ -81,14 +105,22 @@ export function store(dir, key) {
     }
     return get('yuque') ? Iron.unseal(get('yuque'), key, Iron.defaults) : null
   }
-  const last = db.prepare('SELECT id,revision,attention FROM docs WHERE external=?')
+  const prior = db.prepare(`SELECT d.id,d.revision,d.attention,d.book,m.book AS location FROM docs d
+    LEFT JOIN doc_location m ON m.doc=d.id WHERE d.external=?`)
+  const hidden = db.prepare('SELECT 1 FROM book_state WHERE book=? AND trashed IS NOT NULL')
+  function last(d) {
+    const prev = prior.get(d.external)
+    if (hidden.get(prev?.location ?? d.book) || (prev && hidden.get(prev.location ?? prev.book)))
+      throw new InputError('该知识库已移到回收站，请先恢复后再导入。')
+    return prev
+  }
   const upsert =
     db.prepare(`INSERT INTO docs(external,origin,book,folder,title,body,plain,source,tags,kind,url,revision,modified,imported,attention)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(external) DO UPDATE SET origin=excluded.origin,book=excluded.book,folder=excluded.folder,title=excluded.title,body=excluded.body,
       plain=excluded.plain,source=excluded.source,tags=excluded.tags,kind=excluded.kind,url=excluded.url,revision=excluded.revision,modified=excluded.modified,imported=excluded.imported,attention=excluded.attention`)
   function save(d) {
     if (!d.plain.trim() && !d.body.trim()) d.attention = d.attention || '没有收到笔记正文，请到语雀查看原文。'
-    const prev = last.get(d.external)
+    const prev = last(d)
     if (prev && !d.body.trim() && !d.plain.trim()) {
       db.prepare('UPDATE docs SET attention=? WHERE id=?').run(
         '未读取到新正文，仍显示上次保存的内容。',
@@ -116,7 +148,7 @@ export function store(dir, key) {
     return prev ? 'updated' : 'added'
   }
   function unchanged(d) {
-    const prev = last.get(d.external)
+    const prev = last(d)
     if (prev && !prev.attention && d.revision && prev.revision === d.revision) {
       db.prepare('UPDATE docs SET book=?,folder=?,title=?,url=?,tags=? WHERE id=?').run(
         d.book,
@@ -162,12 +194,14 @@ export function store(dir, key) {
   function stats() {
     const counts = db
       .prepare(
-        "SELECT count(*) total, count(*) FILTER(WHERE flag=1) flagged, count(*) FILTER(WHERE attention<>'') attention, count(*) FILTER(WHERE kind='小记') short FROM reading_docs"
+        "SELECT count(*) total, count(*) FILTER(WHERE flag=1) flagged, count(*) FILTER(WHERE attention<>'') attention, count(*) FILTER(WHERE kind='小记') short FROM library_docs"
       )
       .get()
-    counts.books = db.prepare('SELECT book,n FROM library_books ORDER BY book').all()
+    counts.books = db
+      .prepare('SELECT book,n,pinned,visits FROM book_catalog WHERE trashed IS NULL ORDER BY book')
+      .all()
     counts.projects = db
-      .prepare("SELECT project,count(*) n FROM docs WHERE project<>'' GROUP BY project")
+      .prepare("SELECT project,count(*) n FROM library_docs WHERE project<>'' GROUP BY project")
       .all()
     return counts
   }

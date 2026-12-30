@@ -98,6 +98,7 @@ You can also upload a `.lakebook` archive directly. For recurring imports, a rea
 ## Reading, editing and exporting
 
 - **Search** titles, text, tags, paths and private remarks. Jump from a result to its folder.
+- **Manage notebooks** from the sidebar. Create, pin or restore a notebook, and move individual notes to a different notebook or folder. Pinned notebooks come first, followed by those you open most often.
 - **Group related notes** from different notebooks under [one project](docs/guide.md#添加项目) without moving them.
 - **Edit** in [live mode](docs/images/live.png) to move paragraphs and resize tables. Switch to source, [split view](docs/images/writing.png) or preview without losing the draft. Press Ctrl + S or ⌘ + S to save. Restoring a version adds a new entry to the history.
 - **Export a note** as Markdown, download a ZIP with locally saved files referenced by relative paths, or print to PDF.
