@@ -86,44 +86,42 @@ export function gridTools(view, wrap, table, { block, rows, source }, layout) {
     if (body.length > 128 * 1024) return notice(view, '表格过大，未修改')
     transact(view, { changes: { from, to, insert: prefix + body } })
   }
-  function settings() {
+  function menuItems() {
     const n = '第 ' + (col + 1) + ' 列'
-    menu(
-      view,
-      bar.querySelector('[data-grid=settings]'),
+    return [
+      ['row', '下方插入行', 'plus', () => change('row'), '第 ' + (row + 1) + ' 行'],
+      ['col', '右侧插入列', 'plus', () => change('col'), n],
       [
-        ['row', '下方插入行', 'plus', () => change('row'), '第 ' + (row + 1) + ' 行'],
-        ['col', '右侧插入列', 'plus', () => change('col'), n],
+        'align',
+        n + '对齐',
+        'align-left',
         [
-          'align',
-          n + '对齐',
-          'align-left',
-          [
-            ['left', '左对齐', 'align-left', () => change('left')],
-            ['center', '居中对齐', 'columns-2', () => change('center')],
-            ['right', '右对齐', 'arrow-right', () => change('right')],
-          ],
+          ['left', '左对齐', 'align-left', () => change('left')],
+          ['center', '居中对齐', 'columns-2', () => change('center')],
+          ['right', '右对齐', 'arrow-right', () => change('right')],
         ],
-        ['reset', '恢复自动尺寸', 'rotate-ccw', () => layout('')],
-        [
-          'copy',
-          '复制到电子表格',
-          'copy',
-          async () => {
-            if (
-              await copyText(
-                view,
-                Array.from(table.rows, (r) => Array.from(r.cells, (c) => c.textContent).join('\t')).join('\n')
-              )
-            )
-              notice(view, '已复制，可粘贴到电子表格')
-          },
-        ],
-        row > 0 && ['remove-row', '删除第 ' + (row + 1) + ' 行', 'trash', () => change('remove-row')],
-        cols > 1 && ['remove-col', '删除' + n, 'trash', () => change('remove-col')],
       ],
-      [wrap]
-    )
+      ['reset', '恢复自动尺寸', 'rotate-ccw', () => layout('')],
+      [
+        'copy',
+        '复制到电子表格',
+        'copy',
+        async () => {
+          if (
+            await copyText(
+              view,
+              Array.from(table.rows, (r) => Array.from(r.cells, (c) => c.textContent).join('\t')).join('\n')
+            )
+          )
+            notice(view, '已复制，可粘贴到电子表格')
+        },
+      ],
+      row > 0 && ['remove-row', '删除第 ' + (row + 1) + ' 行', 'trash', () => change('remove-row')],
+      cols > 1 && ['remove-col', '删除' + n, 'trash', () => change('remove-col')],
+    ]
+  }
+  function settings() {
+    menu(view, bar.querySelector('[data-grid=settings]'), menuItems(), [wrap])
   }
   for (const [id, label, icon, fn] of [
     ['equal', '列等宽', 'columns-2', () => resize(true)],
@@ -145,6 +143,7 @@ export function gridTools(view, wrap, table, { block, rows, source }, layout) {
       if (wrap.dataset.cell) [row, col] = wrap.dataset.cell.split(',').map(Number)
       fn()
     })
+    if (id === 'settings') b.menuItems = menuItems
     b.title = label
     b.dataset.grid = id
     b.setAttribute('aria-label', label)

@@ -4,7 +4,7 @@ import { reorder } from './markdown.js'
 
 export const types = [
   ['h0', '正文', 'pilcrow'],
-  ...Array.from({ length: 6 }, (_, i) => ['h' + (i + 1), '标题 ' + (i + 1), 'heading']),
+  ['headings', '标题', 'heading'],
   ['bullets', '无序列表', 'list'],
   ['numbers', '有序列表', 'list-ordered'],
   ['task', '任务列表', 'circle-check'],
@@ -129,9 +129,22 @@ export function openBlockMenu(view, grip, { items, index }) {
   const link = /^\[[^\n]*?\]\([^\n]+\)$/.test(text)
   const editable =
     !image && /^(Paragraph|Blockquote|BulletList|OrderedList|(?:ATX|Setext)Heading\d)$/.test(type)
-  const convertTypes = editable
-    ? types.map(([id, name, icon]) => [id, name, icon, () => replace(convert(type, text, id))])
-    : []
+  function options(rows, choose) {
+    return rows.map(([id, name, icon]) => {
+      if (id === 'headings')
+        return [
+          id,
+          name,
+          icon,
+          Array.from({ length: 6 }, (_, i) => {
+            const code = 'h' + (i + 1)
+            return [code, '标题 ' + (i + 1), icon, () => choose(code)]
+          }),
+        ]
+      return [id, name, icon, () => choose(id)]
+    })
+  }
+  const convertTypes = editable ? options(types, (id) => replace(convert(type, text, id))) : []
   if (image || link)
     convertTypes.unshift([
       'media',
@@ -139,26 +152,17 @@ export function openBlockMenu(view, grip, { items, index }) {
       image ? 'link-2' : 'image',
       () => replace(image ? text.slice(1) : '!' + text),
     ])
-  const add = [
-    ...types.filter(([id]) => !/^h[4-6]$/.test(id)),
-    ['table', '表格', 'table'],
-    ['rule', '分割线', 'columns-2'],
-  ]
+  const add = [...types, ['table', '表格', 'table'], ['rule', '分割线', 'columns-2']]
   const settings = line.querySelector('[data-grid="settings"]')
   const edit = line.querySelector('[data-block-edit]')
   menu(
     view,
     grip,
     [
-      !!settings && ['table', '表格设置', 'table', () => settings.click()],
+      !!settings && ['table', '表格设置', 'table', settings.menuItems()],
       !!edit && ['edit', edit.textContent, 'pencil', () => edit.click()],
       convertTypes.length > 0 && ['convert', '转化为', 'refresh-cw', convertTypes],
-      [
-        'below',
-        '在下方添加',
-        'plus',
-        add.map(([id, name, icon]) => [id, name, icon, () => insertBelow(view, to, id)]),
-      ],
+      ['below', '在下方添加', 'plus', options(add, (id) => insertBelow(view, to, id))],
       null,
       ['copy', '复制', 'copy', () => copy(false)],
       ['cut', '剪切', 'file-text', () => copy(true)],

@@ -43,40 +43,77 @@ export async function copyText(view, text) {
   }
 }
 
-// Attach outside the editable DOM. A popover stays above scrollers, including
-// when the editor itself is inside a modal dialog.
+// Keep all levels in one popover above the editor, including inside a modal.
 export function menu(view, anchor, items, highlight = []) {
   closePopup(view)
   const doc = view.state.doc
-  const box = document.createElement('div')
-  box.className = 'block-menu'
-  box.setAttribute('role', 'group')
-  box.setAttribute('aria-label', '内容块操作')
   const bounds = anchor.getBoundingClientRect()
+  const host = document.createElement('div')
+  host.className = 'block-cascade'
+  const panels = []
   const controller = new AbortController()
   const listen = (target, type, handler) =>
     target.addEventListener(type, handler, { signal: controller.signal, capture: true })
-  for (const line of highlight) line.classList.add('picked-block')
-  anchor.setAttribute('aria-expanded', 'true')
+  const widths = [224, 208, 176]
+  const gap = 5,
+    edge = 8
+  const room = innerWidth - edge * 2
+  const stack = room < widths.reduce((a, b) => a + b + gap)
+  const left = Math.max(edge, Math.min(bounds.left, innerWidth - edge - widths[0]))
+  // Choose the direction once, so a third column never covers the first.
+  const spare = widths[1] + widths[2] + gap * 2
+  const reverse =
+    !stack && left + widths[0] + spare > innerWidth - edge && left + widths[0] / 2 > innerWidth / 2
+  const origin = stack
+    ? left
+    : reverse
+      ? Math.max(left, edge + spare)
+      : Math.min(left, innerWidth - edge - widths[0] - spare)
+  let timer
+  function trim(length) {
+    clearTimeout(timer)
+    while (panels.length > length) {
+      const { box, trigger } = panels.pop()
+      trigger?.setAttribute('aria-expanded', 'false')
+      box.remove()
+    }
+    if (panels.length) panels.at(-1).box.hidden = false
+  }
   function close() {
     controller.abort()
+    trim(0)
     for (const line of highlight) line.classList.remove('picked-block')
     anchor.setAttribute('aria-expanded', 'false')
-    box.remove()
+    host.remove()
     overlays.delete(view)
   }
-  overlays.set(view, close)
-  view.dom.parentElement.append(box)
-  if (box.showPopover) {
-    box.popover = 'manual'
-    box.showPopover()
+  function back(level) {
+    if (!level) return
+    const { trigger } = panels[level]
+    trim(level)
+    trigger.focus({ preventScroll: true })
   }
-  function show(rows, title) {
-    box.replaceChildren()
-    if (title) {
-      const back = button(title, 'chevron-left', () => show(items))
-      back.className = 'menu-back'
-      box.append(back)
+  function valid() {
+    return view.state.doc === doc && !view.state.readOnly && anchor.isConnected && host.isConnected
+  }
+  function show(rows, title, trigger) {
+    const level = panels.length
+    const parent = panels.at(-1)?.box
+    const box = document.createElement('div')
+    box.className = 'block-menu'
+    box.setAttribute('role', 'menu')
+    box.setAttribute('aria-label', title)
+    box.style.width = Math.min(room, stack ? widths[0] : widths[level]) + 'px'
+    panels.push({ box, trigger })
+    if (trigger) {
+      trigger.setAttribute('aria-expanded', 'true')
+      if (stack) {
+        const previous = button(title, 'chevron-left', () => back(level))
+        previous.className = 'menu-back'
+        previous.setAttribute('role', 'menuitem')
+        box.append(previous)
+        parent.hidden = true
+      }
     }
     for (const item of rows) {
       if (item === null) {
@@ -86,32 +123,114 @@ export function menu(view, anchor, items, highlight = []) {
       if (!item) continue
       const [id, label, icon, act, hint] = item
       const sub = Array.isArray(act)
+      function expand(focus) {
+        clearTimeout(timer)
+        if (!valid()) return close()
+        if (panels[level + 1]?.trigger !== b) {
+          trim(level + 1)
+          show(act, label, b)
+        }
+        if (focus) panels[level + 1].box.querySelector('[data-action]').focus({ preventScroll: true })
+      }
       const b = button(label, icon, () => {
-        if (view.state.doc !== doc || view.state.readOnly || !anchor.isConnected) return close()
-        if (sub) return show(act, label)
+        if (!valid()) return close()
+        if (sub) return expand(true)
         close()
         act()
       })
       b.dataset.action = id
+      b.setAttribute('role', 'menuitem')
+      if (sub) {
+        b.setAttribute('aria-haspopup', 'menu')
+        b.setAttribute('aria-expanded', 'false')
+      }
       if (sub || hint) {
         const note = document.createElement('small')
-        note.textContent = sub ? '›' : hint
+        note.textContent = sub ? (reverse ? '‹' : '›') : hint
         b.append(note)
       }
+      if (!stack)
+        b.onpointerenter = (e) => {
+          if (e.pointerType !== 'mouse') return
+          clearTimeout(timer)
+          const child = panels[level + 1]
+          if (child?.trigger === b) return
+          // Allow diagonal travel across neighbouring rows on the way to a submenu.
+          timer = setTimeout(
+            () => {
+              if (!b.isConnected) return
+              b.focus({ preventScroll: true })
+              if (sub) expand(false)
+              else trim(level + 1)
+            },
+            child ? 220 : 90
+          )
+        }
       box.append(b)
     }
-    box.style.left = Math.max(8, Math.min(bounds.left, window.innerWidth - box.offsetWidth - 8)) + 'px'
+    host.append(box)
+    const ref = trigger && !stack ? trigger.getBoundingClientRect() : bounds
+    const x =
+      !level || stack
+        ? origin
+        : reverse
+          ? parent.offsetLeft - gap - box.offsetWidth
+          : parent.offsetLeft + parent.offsetWidth + gap
     const y =
-      bounds.bottom + 5 + box.offsetHeight <= innerHeight
-        ? bounds.bottom + 5
-        : bounds.top - box.offsetHeight - 5
-    box.style.top = Math.max(8, Math.min(y, innerHeight - box.offsetHeight - 8)) + 'px'
-    box.scrollTop = 0
-    box.querySelector('button').focus({ preventScroll: true })
+      level && !stack
+        ? ref.top - 6
+        : ref.bottom + gap + box.offsetHeight <= innerHeight - edge
+          ? ref.bottom + gap
+          : ref.top - box.offsetHeight - gap
+    box.style.left = x + 'px'
+    box.style.top = Math.max(edge, Math.min(y, innerHeight - edge - box.offsetHeight)) + 'px'
+    box.onpointerenter = () => clearTimeout(timer)
+    box.onpointerleave = (e) => {
+      if (stack || e.pointerType !== 'mouse') return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (panels.length > 1) back(1)
+      }, 350)
+    }
+    box.onscroll = () => {
+      if (!stack && panels.length > level + 1) trim(level + 1)
+    }
+    box.onkeydown = (e) => {
+      if (e.isComposing) return
+      const keys = ['Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']
+      if (!keys.includes(e.key)) return
+      e.preventDefault()
+      e.stopPropagation()
+      clearTimeout(timer)
+      if (e.key === 'Escape') {
+        close()
+        view.focus()
+        return
+      }
+      if (e.key === 'ArrowLeft') return back(level)
+      const buttons = [...box.querySelectorAll('button')]
+      const index = buttons.indexOf(document.activeElement)
+      if (e.key === 'ArrowRight') {
+        if (buttons[index]?.hasAttribute('aria-haspopup')) buttons[index].click()
+        return
+      }
+      trim(level + 1)
+      const delta = e.key === 'ArrowUp' || e.shiftKey ? -1 : 1
+      buttons[(index + delta + buttons.length) % buttons.length].focus()
+    }
   }
-  show(items)
+  for (const line of highlight) line.classList.add('picked-block')
+  anchor.setAttribute('aria-expanded', 'true')
+  overlays.set(view, close)
+  view.dom.parentElement.append(host)
+  if (host.showPopover) {
+    host.popover = 'manual'
+    host.showPopover()
+  }
+  show(items, '内容块操作')
+  panels[0].box.querySelector('button').focus({ preventScroll: true })
   listen(document, 'pointerdown', (e) => {
-    if (!box.contains(e.target)) close()
+    if (!host.contains(e.target)) close()
   })
   listen(window, 'resize', close)
   listen(view.scrollDOM, 'scroll', () => {
@@ -120,27 +239,6 @@ export function menu(view, anchor, items, highlight = []) {
     if (!anchor.isConnected || Math.abs(bounds.top - now.top) > 2 || Math.abs(bounds.left - now.left) > 2)
       close()
   })
-  box.onkeydown = (e) => {
-    if (e.isComposing) return
-    const keys = ['Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']
-    if (!keys.includes(e.key)) return
-    e.preventDefault()
-    e.stopPropagation()
-    const buttons = [...box.querySelectorAll('button')]
-    if (e.key === 'Escape') {
-      close()
-      view.focus()
-      return
-    }
-    if (e.key === 'ArrowLeft') return show(items)
-    const index = buttons.indexOf(document.activeElement)
-    if (e.key === 'ArrowRight') {
-      if (buttons[index]?.querySelector('small')?.textContent === '›') buttons[index].click()
-      return
-    }
-    const delta = e.key === 'ArrowUp' || e.shiftKey ? -1 : 1
-    buttons[(index + delta + buttons.length) % buttons.length].focus()
-  }
 }
 
 export function dialog(view, title, cls) {

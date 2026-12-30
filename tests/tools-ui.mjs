@@ -114,17 +114,79 @@ try {
   assert.equal(await source(), original.replace(paragraph, '- ' + paragraph))
   await reset()
   const grip = '.cm-line:has-text("先在河边") .block-grip'
+  const option = (id) => $('.block-menu:visible [data-action="' + id + '"]')
+  const cascade = async (n, direction = 1) => {
+    const boxes = await $('.block-menu:visible').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { left, top, right, bottom } = node.getBoundingClientRect()
+        return { left, top, right, bottom }
+      })
+    )
+    assert.equal(boxes.length, n)
+    for (const [i, r] of boxes.entries()) {
+      assert(
+        r.left >= 0 &&
+          r.right <= page.viewportSize().width &&
+          r.top >= 0 &&
+          r.bottom <= page.viewportSize().height
+      )
+      if (i) assert(direction === 1 ? boxes[i - 1].right <= r.left : boxes[i - 1].left >= r.right)
+    }
+  }
   await caret(offset)
   await press('Alt+Enter')
   await $('.block-menu').waitFor()
+  await press('ArrowRight')
+  await press('ArrowDown')
+  await press('ArrowRight')
+  await cascade(3)
+  await press('ArrowLeft')
+  assert(await option('headings').evaluate((b) => b === document.activeElement))
+  await press('ArrowLeft')
+  await cascade(1)
   await press('Escape')
   await click(grip)
-  await $('.block-menu').waitFor()
-  await shot('blocks')
-  await action('convert')
+  await option('convert').hover()
+  await option('headings').hover()
+  await option('h3').waitFor()
+  await cascade(3)
+  // Cross both a neighbouring row and the space between panels.
+  const lastHeading = await option('h6').boundingBox()
+  await page.mouse.move(lastHeading.x + 60, lastHeading.y + 14, { steps: 14 })
+  await option('h3').hover()
+  await shot('cascade')
+  assert.equal(await source(), original)
   await action('h3')
   assert.equal(await source(), original.replace(paragraph, '### ' + paragraph))
   await reset()
+  await click(grip)
+  await option('below').hover()
+  await option('headings').hover()
+  await option('h5').waitFor()
+  await cascade(3)
+  await option('indent').hover()
+  await option('more').waitFor()
+  await cascade(2)
+  assert.equal(await option('h5').count(), 0)
+  await press('Escape')
+  // Put the grip next to the right edge. Children must stay visible to its left.
+  await $(grip).evaluate((el) => {
+    el.style.left = 'auto'
+    el.style.right = '0'
+  })
+  await click(grip)
+  await option('convert').hover()
+  await option('headings').hover()
+  await option('h1').waitFor()
+  await cascade(3, -1)
+  await shot('left-cascade')
+  await page.mouse.click(12, 12)
+  await $('.block-cascade').waitFor({ state: 'detached' })
+  await $(grip).evaluate((el) => {
+    el.style.left = ''
+    el.style.right = ''
+  })
+  assert.equal(await source(), original)
   await click(grip)
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => {
@@ -171,7 +233,11 @@ try {
   await press('Escape')
   await $('.grid-large').waitFor({ state: 'detached' })
   await click('.grid-block .block-grip')
-  await action('table')
+  await option('table').hover()
+  await option('align').hover()
+  await option('center').waitFor()
+  await cascade(3)
+  await shot('table-cascade')
   await action('col')
   assert.equal(await $('.grid-table th').count(), 3)
   await reset()
@@ -248,6 +314,13 @@ try {
   await press('Escape')
   await click(grip)
   await shot('blocks-mobile')
+  await option('convert').click()
+  await option('headings').click()
+  await option('h6').waitFor()
+  await cascade(1)
+  await $('.block-menu:visible .menu-back').click()
+  await $('.block-menu:visible .menu-back').click()
+  await option('convert').waitFor()
   await press('Escape')
   assert(await $('#composer').isVisible())
   assert.deepEqual(errors, [])
